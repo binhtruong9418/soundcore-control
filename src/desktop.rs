@@ -13,18 +13,21 @@ pub fn integrate() {
     let (Some(appimage), Some(data)) = (crate::window::appimage(), dirs::data_local_dir()) else {
         return;
     };
+    let icon = data.join("icons/hicolor/scalable/apps/soundcore-control.svg");
+    // The full path, as an icon cache built earlier by another app would hide a new themed icon.
     let launcher = format!(
         "{}{MARKER}\n",
-        LAUNCHER.replace("@EXEC@", &format!("\"{}\"", appimage.display()))
+        LAUNCHER
+            .replace("@EXEC@", &format!("\"{}\"", appimage.display()))
+            .replace(
+                "Icon=soundcore-control",
+                &format!("Icon={}", icon.display())
+            )
     );
     let launcher_path = data.join("applications/soundcore-control.desktop");
     let ours =
         fs::read_to_string(&launcher_path).map_or(true, |existing| existing.contains(MARKER));
-    let result = write_if_changed(
-        &data.join("icons/hicolor/scalable/apps/soundcore-control.svg"),
-        ICON,
-    )
-    .and_then(|()| {
+    let result = write_if_changed(&icon, ICON).and_then(|()| {
         if ours {
             write_if_changed(&launcher_path, &launcher)
         } else {
