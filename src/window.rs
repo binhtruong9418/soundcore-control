@@ -68,10 +68,23 @@ pub fn spawn_self(args: &[&str]) {
     }
 }
 
-/// The program to re-run: the AppImage file itself when packaged, since its mount disappears with this process.
+/// The AppImage this process runs from. `APPIMAGE` alone is not enough: programs started from another
+/// AppImage inherit it, so this process must also run inside the mounted `APPDIR`.
+#[must_use]
+pub fn appimage() -> Option<std::path::PathBuf> {
+    let path = std::env::var_os("APPIMAGE").filter(|path| !path.is_empty())?;
+    let appdir = std::env::var_os("APPDIR").filter(|path| !path.is_empty())?;
+    std::env::current_exe()
+        .ok()?
+        .starts_with(appdir)
+        .then(|| path.into())
+}
+
+/// The program to re-run: the AppImage file itself when packaged, since its mount disappears with this
+/// process. If that file was deleted or renamed, the mounted copy still runs.
 pub fn executable() -> std::io::Result<std::path::PathBuf> {
-    match std::env::var_os("APPIMAGE") {
-        Some(path) if !path.is_empty() => Ok(path.into()),
+    match appimage() {
+        Some(path) if path.is_file() => Ok(path),
         _ => std::env::current_exe(),
     }
 }

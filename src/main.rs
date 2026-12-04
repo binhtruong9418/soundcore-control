@@ -133,6 +133,9 @@ fn autostart(enable: bool) -> Result<()> {
         return Ok(());
     }
     let exe = window::executable().context("could not locate own executable")?;
+    if std::env::var_os("APPDIR").is_some_and(|appdir| exe.starts_with(appdir)) {
+        bail!("the AppImage file was moved or deleted; run `autostart on` from the AppImage again");
+    }
     let entry = format!(
         "[Desktop Entry]\nType=Application\nName=Soundcore Control tray\nExec=\"{}\" daemon\n\
          Icon=soundcore-control\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n",
