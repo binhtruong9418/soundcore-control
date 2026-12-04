@@ -128,12 +128,14 @@ mod tests {
 
     fn frames(bytes: &[u8]) -> Vec<(f32, f32)> {
         bytes
-            .chunks_exact(8)
-            .map(|frame| {
-                let value = |range: std::ops::Range<usize>| {
-                    f32::from_le_bytes(frame[range].try_into().unwrap())
-                };
-                (value(0..4), value(4..8))
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|[a, b, c, d, e, f, g, h]| {
+                (
+                    f32::from_le_bytes([*a, *b, *c, *d]),
+                    f32::from_le_bytes([*e, *f, *g, *h]),
+                )
             })
             .collect()
     }
