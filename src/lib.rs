@@ -3,6 +3,7 @@ pub mod catalog;
 pub mod control;
 pub mod daemon;
 pub mod gui;
+pub mod history;
 pub mod ipc;
 pub mod state;
 pub mod visibility;

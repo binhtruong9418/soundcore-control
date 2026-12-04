@@ -35,6 +35,7 @@ pub struct App {
     tab: Tab,
     drafts: Drafts,
     picks: ModelPicks,
+    history: pages::History,
     photos: Photos,
     toast: Option<(String, Instant)>,
 }
@@ -49,6 +50,7 @@ impl App {
             tab: Tab::Sound,
             drafts: Drafts::default(),
             picks: ModelPicks::default(),
+            history: pages::History::default(),
             photos: Photos::default(),
             toast: None,
         }
@@ -192,7 +194,14 @@ impl App {
             }
             return;
         };
-        let output = pages::show(ui, tab, &self.state, &mut self.drafts, &mut self.picks);
+        let output = pages::show(
+            ui,
+            tab,
+            &self.state,
+            &mut self.drafts,
+            &mut self.picks,
+            &mut self.history,
+        );
         if !output.changes.is_empty() {
             self.client.send(Request::Set(output.changes));
         }

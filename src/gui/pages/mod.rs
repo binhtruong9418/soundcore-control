@@ -1,5 +1,10 @@
+mod battery;
 mod controls;
 mod sound;
+
+pub use battery::History;
+
+use crate::battery::Battery;
 
 use eframe::egui::{self, RichText};
 use openscq30_i18n::Translate;
@@ -82,8 +87,21 @@ pub fn show(
     state: &DaemonState,
     drafts: &mut Drafts,
     picks: &mut ModelPicks,
+    history: &mut History,
 ) -> Output {
     let mut changes = Vec::new();
+    if tab == Tab::About
+        && state.is_connected()
+        && !Battery::from_state(state).is_empty()
+        && let Some(device) = &state.device
+    {
+        theme::card(ui, |ui| {
+            ui.label(widgets::title("Battery"));
+            ui.add_space(4.0);
+            battery::show(ui, history, &device.mac_address);
+        });
+        ui.add_space(8.0);
+    }
     let categories = state
         .categories
         .iter()

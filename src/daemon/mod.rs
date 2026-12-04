@@ -1,3 +1,4 @@
+mod battery_log;
 mod bluez;
 mod manager;
 mod notify;
@@ -55,6 +56,9 @@ pub async fn run(options: Options) -> Result<()> {
         .context("could not open the device database")?;
 
     tokio::spawn(emit_state_changes(bus.clone(), state_rx.clone()));
+    if matches!(options.backend, Backend::Bluetooth) {
+        tokio::spawn(battery_log::run(state_rx.clone()));
+    }
     tokio::spawn(notify::run(state_rx.clone()));
     tokio::spawn(tray::run(state_rx, command_tx, event_tx));
     let manager = tokio::spawn(

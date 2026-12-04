@@ -74,6 +74,81 @@ impl Battery {
     }
 }
 
+impl Battery {
+    /// Only the earbuds in the ears: a charging bud, or one reporting 0 % while the buds are not
+    /// linked, is resting in the case.
+    #[must_use]
+    pub fn in_use(mut self, linked: bool) -> Self {
+        for side in [&mut self.left, &mut self.right] {
+            if side.is_some_and(|level| level.charging || (!linked && level.percent == 0)) {
+                *side = None;
+            }
+        }
+        self
+    }
+
+    /// The emptiest earbud (or the single battery), ignoring the case.
+    #[must_use]
+    pub fn lowest(&self) -> Option<u8> {
+        if let Some(level) = self.single {
+            return Some(level.percent);
+        }
+        [self.left, self.right]
+            .into_iter()
+            .flatten()
+            .map(|level| level.percent)
+            .min()
+    }
+
+    #[must_use]
+    pub fn charging(&self) -> bool {
+        [self.left, self.right, self.single]
+            .into_iter()
+            .flatten()
+            .any(|level| level.charging)
+    }
+}
+
+/// False when the device says its earbuds are not connected to each other.
+#[must_use]
+pub fn earbuds_linked(state: &DaemonState) -> bool {
+    !matches!(
+        state.setting(SettingId::TwsStatus),
+        Some(Setting::Information { value, .. }) if value == "Disconnected"
+    )
+}
+
+pub const LOW_THRESHOLDS: [u8; 2] = [10, 20];
+
+/// Warns once per threshold while discharging. Charging, or climbing two 10 % steps above the last
+/// warning, re-arms; a single step up is how readings jitter at a boundary.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LowBatteryAlerts {
+    warned: Option<u8>,
+}
+
+impl LowBatteryAlerts {
+    /// The threshold a warning is due for, after re-arming; call `warned` once it is shown.
+    pub fn due(&mut self, battery: &Battery) -> Option<u8> {
+        let level = battery.lowest()?;
+        if battery.charging() {
+            self.warned = None;
+            return None;
+        }
+        if self.warned.is_some_and(|warned| level >= warned + 20) {
+            self.warned = None;
+        }
+        let due = LOW_THRESHOLDS
+            .into_iter()
+            .find(|threshold| level <= *threshold)?;
+        (!self.warned.is_some_and(|warned| warned <= due)).then_some(due)
+    }
+
+    pub fn warned(&mut self, threshold: u8) {
+        self.warned = Some(threshold);
+    }
+}
+
 fn percent(setting: &Setting) -> Option<u8> {
     match setting {
         Setting::Information { value, .. } => {
@@ -194,5 +269,84 @@ mod tests {
         }
         assert_eq!(percent(&info("11/10")), Some(100));
         assert_eq!(percent(&info("700/10")), Some(100));
+    }
+
+    fn buds(left: u8, right: u8) -> Battery {
+        let level = |percent| {
+            Some(Level {
+                percent,
+                charging: false,
+            })
+        };
+        Battery {
+            left: level(left),
+            right: level(right),
+            ..Battery::default()
+        }
+    }
+
+    trait Update {
+        fn update(&mut self, battery: &Battery) -> Option<u8>;
+    }
+
+    impl Update for LowBatteryAlerts {
+        fn update(&mut self, battery: &Battery) -> Option<u8> {
+            let due = self.due(battery)?;
+            self.warned(due);
+            Some(due)
+        }
+    }
+
+    #[test]
+    fn a_charging_bud_is_resting_in_the_case() {
+        let mut battery = buds(50, 20);
+        battery.left = Some(Level {
+            percent: 50,
+            charging: true,
+        });
+        let in_use = battery.in_use(true);
+        assert_eq!((in_use.lowest(), in_use.charging()), (Some(20), false));
+        let mut alerts = LowBatteryAlerts::default();
+        assert_eq!(alerts.update(&in_use), Some(20));
+        assert_eq!(alerts.update(&in_use), None);
+    }
+
+    #[test]
+    fn warns_once_per_threshold() {
+        let mut alerts = LowBatteryAlerts::default();
+        assert_eq!(alerts.update(&buds(30, 40)), None);
+        assert_eq!(alerts.update(&buds(20, 40)), Some(20));
+        assert_eq!(alerts.update(&buds(20, 30)), None);
+        assert_eq!(alerts.update(&buds(10, 30)), Some(10));
+        assert_eq!(alerts.update(&buds(0, 20)), None);
+    }
+
+    #[test]
+    fn a_big_drop_warns_once_and_charging_rearms() {
+        let mut alerts = LowBatteryAlerts::default();
+        assert_eq!(alerts.update(&buds(10, 50)), Some(10));
+        assert_eq!(alerts.update(&buds(20, 50)), None);
+        let mut charging = buds(30, 50);
+        charging.left = Some(Level {
+            percent: 30,
+            charging: true,
+        });
+        assert_eq!(alerts.update(&charging), None);
+        assert_eq!(alerts.update(&buds(20, 50)), Some(20));
+        let mut recovered = LowBatteryAlerts::default();
+        assert_eq!(recovered.update(&buds(20, 50)), Some(20));
+        assert_eq!(recovered.update(&buds(30, 50)), None);
+        assert_eq!(recovered.update(&buds(20, 50)), None);
+        assert_eq!(recovered.update(&buds(40, 50)), None);
+        assert_eq!(recovered.update(&buds(20, 50)), Some(20));
+    }
+
+    #[test]
+    fn ignores_an_earbud_resting_in_the_case() {
+        assert_eq!(buds(0, 60).in_use(false).lowest(), Some(60));
+        assert_eq!(buds(0, 60).in_use(true).lowest(), Some(0));
+        let linked = state(vec![(SettingId::TwsStatus, info("Disconnected"))]);
+        assert!(!earbuds_linked(&linked));
+        assert!(earbuds_linked(&state(vec![])));
     }
 }

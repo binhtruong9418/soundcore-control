@@ -23,6 +23,9 @@ Soundcore R50i NC, battery in the top bar:
 ## Features
 
 - **Top bar battery**: `L70 R60` next to the tray icon, `⚡` while charging, `C80` for the case, `80%` for headphones.
+- **Battery care**: a notification when an earbud drops to 20 % and again at 10 % (not while a bud rests in the
+  case), a 24-hour battery chart and an estimate of the time left in the About tab. Readings stay on your computer
+  (`~/.local/share/soundcore-control/battery.jsonl`, last 7 days).
 - **Tray menu**: battery summary, quick switches for sound mode, noise canceling mode and level, equalizer preset and
   custom profile (only the ones that apply right now), reconnect, disconnect, open window, quit.
 - **Notifications** when a device connects, with its battery levels.
