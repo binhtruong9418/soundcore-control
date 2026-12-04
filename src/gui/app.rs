@@ -83,7 +83,7 @@ impl App {
                         self.drafts = Drafts::default();
                         self.tab = Tab::Sound;
                     }
-                    self.state = state;
+                    self.state = *state;
                     self.service_running = true;
                 }
                 Update::ServiceRunning(running) => {

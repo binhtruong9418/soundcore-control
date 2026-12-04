@@ -2,6 +2,7 @@ mod automation;
 mod battery;
 mod controls;
 mod sound;
+mod translation;
 
 pub use battery::History;
 
@@ -157,6 +158,16 @@ pub fn show(
     } else {
         None
     };
+    if tab == Tab::Settings {
+        theme::card(ui, |ui| {
+            ui.label(widgets::title("Live translation"));
+            ui.add_space(4.0);
+            if let Some(next) = translation::show(ui, state) {
+                request = Some(next);
+            }
+        });
+        ui.add_space(8.0);
+    }
     if tab == Tab::Settings && state.setting(SettingId::AmbientSoundMode).is_some() {
         theme::card(ui, |ui| {
             ui.label(widgets::title("Automation"));

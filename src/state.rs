@@ -53,6 +53,15 @@ pub struct DaemonState {
     pub last_error: Option<String>,
     #[serde(default)]
     pub automation: Automation,
+    #[serde(default)]
+    pub translation: TranslationState,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TranslationState {
+    pub active: bool,
+    pub status: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -120,6 +129,10 @@ mod tests {
                 available: true,
                 in_call: true,
                 ..Automation::default()
+            },
+            translation: TranslationState {
+                active: true,
+                status: "Translating into Vietnamese".into(),
             },
         };
 

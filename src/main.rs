@@ -28,6 +28,8 @@ Commands:
   set SETTING VALUE Change a setting, e.g. `set ambient transparency`, `set eq acoustic`
   cycle SETTING     Switch a setting to its next option, e.g. `cycle ambient`
   models            List supported models
+  translate on|off|toggle
+                    Translate the computer's audio into your language (Settings → Live translation)
   autostart on|off  Start the tray service at login (.deb install)
   help, --help      Show this help
   --version         Show the version
@@ -104,6 +106,9 @@ fn run(args: Vec<String>) -> Result<()> {
                 })
                 .collect::<String>(),
         ),
+        ["translate", "on"] => tokio_runtime()?.block_on(translate(Some(true))),
+        ["translate", "off"] => tokio_runtime()?.block_on(translate(Some(false))),
+        ["translate", "toggle"] => tokio_runtime()?.block_on(translate(None)),
         ["autostart", "on"] => autostart(true),
         ["autostart", "off"] => autostart(false),
         ["help" | "--help" | "-h"] => {
@@ -167,6 +172,17 @@ async fn raw_state() -> Result<(DaemonProxy<'static>, String)> {
 fn parse_state(raw: &str) -> Result<DaemonState> {
     serde_json::from_str(raw)
         .context("the tray service is a different version; restart it (quit it from the tray)")
+}
+
+async fn translate(on: Option<bool>) -> Result<()> {
+    let (proxy, state) = daemon().await?;
+    let on = on.unwrap_or(!state.translation.active);
+    proxy
+        .set_translating(on)
+        .await
+        .context("could not reach the tray service")?;
+    println!("Translation {}", if on { "on" } else { "off" });
+    Ok(())
 }
 
 async fn daemon() -> Result<(DaemonProxy<'static>, DaemonState)> {

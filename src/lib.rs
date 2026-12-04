@@ -8,6 +8,7 @@ pub mod gui;
 pub mod history;
 pub mod ipc;
 pub mod state;
+pub mod translation;
 pub mod update;
 pub mod visibility;
 pub mod window;
