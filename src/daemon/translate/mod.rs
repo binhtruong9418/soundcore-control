@@ -170,8 +170,10 @@ impl Pacer {
 }
 
 fn quiet(pcm: &[u8]) -> bool {
-    pcm.chunks_exact(2)
-        .all(|sample| i16::from_le_bytes([sample[0], sample[1]]).unsigned_abs() < 500)
+    pcm.as_chunks::<2>()
+        .0
+        .iter()
+        .all(|sample| i16::from_le_bytes(*sample).unsigned_abs() < 500)
 }
 
 #[cfg(test)]
