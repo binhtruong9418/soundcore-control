@@ -3,6 +3,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke, Vec2, pos2, vec2
 use super::{
     client::Request,
     theme::{self, BAD, CARD_ALT, GOOD, MUTED, TEXT, WARN},
+    widgets,
 };
 use crate::{
     battery::{Battery, Level},
@@ -14,7 +15,6 @@ enum Part {
     Headphones,
     LeftBud,
     RightBud,
-    Case,
 }
 
 pub fn show(
@@ -24,37 +24,38 @@ pub fn show(
     photo: Option<&egui::TextureHandle>,
 ) -> Option<Request> {
     let mut request = None;
+    let battery = Battery::from_state(state);
     theme::card(ui, |ui| {
-        let name = state
-            .device
-            .as_ref()
-            .map_or("Soundcore Control", |device| device.display_name.as_str());
         ui.horizontal(|ui| {
+            if state.device.is_some() {
+                hero(ui, photo, &battery);
+            }
             ui.vertical(|ui| {
-                ui.label(RichText::new(name).size(24.0).color(TEXT).strong());
+                ui.horizontal(|ui| {
+                    let name = state
+                        .device
+                        .as_ref()
+                        .map_or("Soundcore Control", |device| device.display_name.as_str());
+                    ui.add(
+                        egui::Label::new(RichText::new(name).size(22.0).color(TEXT).strong())
+                            .truncate(),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        request = action(ui, state, service_running);
+                    });
+                });
                 status_line(ui, state, service_running);
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                request = action(ui, state, service_running);
-            });
-        });
-
-        if let Some(photo) = photo
-            && state.device.is_some()
-        {
-            ui.add_space(8.0);
-            show_photo(ui, photo);
-        }
-        let battery = Battery::from_state(state);
-        if state.is_connected() && !battery.is_empty() {
-            ui.add_space(10.0);
-            let parts = parts(&battery);
-            ui.columns(parts.len(), |columns| {
-                for (column, (part, label, level)) in columns.iter_mut().zip(parts) {
-                    gauge(column, photo.is_none().then_some(part), label, level);
+                if state.is_connected() && !battery.is_empty() {
+                    ui.add_space(4.0);
+                    let parts = parts(&battery);
+                    ui.columns(parts.len(), |columns| {
+                        for (column, (label, level)) in columns.iter_mut().zip(parts) {
+                            gauge(column, label, level);
+                        }
+                    });
                 }
             });
-        }
+        });
     });
     request
 }
@@ -80,84 +81,96 @@ fn status_line(ui: &mut egui::Ui, state: &DaemonState, service_running: bool) {
 fn action(ui: &mut egui::Ui, state: &DaemonState, service_running: bool) -> Option<Request> {
     if !service_running {
         return ui
-            .button("Start service")
+            .add(widgets::primary_button("Start service"))
             .clicked()
             .then_some(Request::StartService);
     }
     if state.is_connected() {
         return ui
-            .button("Disconnect")
+            .add(widgets::button("Disconnect"))
             .clicked()
             .then_some(Request::Disconnect);
     }
     if state.device.is_some() {
-        return ui.button("Retry").clicked().then_some(Request::Reconnect);
+        return ui
+            .add(widgets::primary_button("Retry"))
+            .clicked()
+            .then_some(Request::Reconnect);
     }
     None
 }
 
-fn parts(battery: &Battery) -> Vec<(Part, &'static str, Level)> {
-    let mut parts = Vec::new();
-    if let Some(level) = battery.single {
-        parts.push((Part::Headphones, "Battery", level));
-    }
-    if let Some(level) = battery.left {
-        parts.push((Part::LeftBud, "Left", level));
-    }
-    if let Some(level) = battery.right {
-        parts.push((Part::RightBud, "Right", level));
-    }
-    if let Some(level) = battery.case {
-        parts.push((Part::Case, "Case", level));
-    }
-    parts
+fn parts(battery: &Battery) -> Vec<(&'static str, Level)> {
+    [
+        ("Battery", battery.single),
+        ("Left", battery.left),
+        ("Right", battery.right),
+        ("Case", battery.case),
+    ]
+    .into_iter()
+    .filter_map(|(label, level)| Some((label, level?)))
+    .collect()
 }
 
-fn show_photo(ui: &mut egui::Ui, photo: &egui::TextureHandle) {
-    let height = 160.0;
-    let (rect, _) =
-        ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
+const HERO: Vec2 = vec2(128.0, 112.0);
+
+fn hero(ui: &mut egui::Ui, photo: Option<&egui::TextureHandle>, battery: &Battery) {
+    let (rect, _) = ui.allocate_exact_size(HERO, egui::Sense::hover());
     let painter = ui.painter_at(rect);
-    for (radius, alpha) in [(92.0, 10), (74.0, 16), (56.0, 22)] {
-        painter.circle_filled(
-            rect.center(),
-            radius,
-            Color32::from_rgba_unmultiplied(220, 232, 255, alpha),
-        );
-    }
-    let size = photo.size_vec2();
-    let scale = (height / size.y).min(rect.width() * 0.8 / size.x);
-    let image_rect = Rect::from_center_size(rect.center(), size * scale);
-    painter.image(
-        photo.id(),
-        image_rect,
-        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-        Color32::WHITE,
+    painter.rect_filled(rect, 14.0, CARD_ALT.gamma_multiply(0.55));
+    painter.circle_filled(
+        rect.center(),
+        rect.height() * 0.42,
+        Color32::from_rgba_unmultiplied(220, 232, 255, 14),
     );
+    let inner = rect.shrink(8.0);
+    if let Some(photo) = photo {
+        let size = photo.size_vec2();
+        let scale = (inner.width() / size.x).min(inner.height() / size.y);
+        painter.image(
+            photo.id(),
+            Rect::from_center_size(inner.center(), size * scale),
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        return;
+    }
+    let tint = |level: Option<Level>| level.map_or(MUTED, |level| level_color(level.percent));
+    if battery.left.is_some() || battery.right.is_some() {
+        let half = vec2(inner.width() / 2.0, inner.height());
+        draw_part(
+            &painter,
+            Rect::from_min_size(inner.min, half),
+            Part::LeftBud,
+            tint(battery.left),
+        );
+        draw_part(
+            &painter,
+            Rect::from_min_size(inner.min + vec2(half.x, 0.0), half),
+            Part::RightBud,
+            tint(battery.right),
+        );
+    } else {
+        draw_part(&painter, inner, Part::Headphones, tint(battery.single));
+    }
 }
 
-fn gauge(ui: &mut egui::Ui, part: Option<Part>, label: &str, level: Level) {
-    ui.vertical_centered(|ui| {
-        let color = level_color(level.percent);
-        if let Some(part) = part {
-            let (rect, _) = ui.allocate_exact_size(vec2(64.0, 64.0), egui::Sense::hover());
-            draw_part(ui.painter(), rect, part, color);
-        }
-        ui.label(RichText::new(label).small().color(MUTED));
-        let charging = if level.charging { " ⚡" } else { "" };
-        ui.label(
-            RichText::new(format!("{}%{charging}", level.percent))
-                .size(20.0)
-                .color(TEXT)
-                .strong(),
-        );
-        ui.add(
-            egui::ProgressBar::new(f32::from(level.percent) / 100.0)
-                .fill(color)
-                .desired_width(ui.available_width().min(96.0))
-                .desired_height(6.0),
-        );
-    });
+fn gauge(ui: &mut egui::Ui, label: &str, level: Level) {
+    let color = level_color(level.percent);
+    ui.label(RichText::new(label).small().color(MUTED));
+    let charging = if level.charging { " ⚡" } else { "" };
+    ui.label(
+        RichText::new(format!("{}%{charging}", level.percent))
+            .size(18.0)
+            .color(TEXT)
+            .strong(),
+    );
+    ui.add(
+        egui::ProgressBar::new(f32::from(level.percent) / 100.0)
+            .fill(color)
+            .desired_width(ui.available_width().min(96.0))
+            .desired_height(5.0),
+    );
 }
 
 fn level_color(percent: u8) -> Color32 {
@@ -184,16 +197,6 @@ fn draw_part(painter: &egui::Painter, rect: Rect, part: Part, accent: Color32) {
             painter.circle_filled(head + vec2(-6.0 * mirror, 0.0), 6.0, accent);
             let stem = Rect::from_center_size(head + vec2(6.0 * mirror, 22.0), vec2(10.0, 30.0));
             painter.rect(stem, 5.0, body, outline, egui::StrokeKind::Middle);
-        }
-        Part::Case => {
-            let case = Rect::from_center_size(center, vec2(52.0, 38.0));
-            painter.rect(case, 16.0, body, outline, egui::StrokeKind::Middle);
-            painter.hline(
-                case.x_range().shrink(4.0),
-                case.top() + 13.0,
-                Stroke::new(1.5_f32, CARD_ALT),
-            );
-            painter.circle_filled(pos2(center.x, case.bottom() - 9.0), 3.5, accent);
         }
         Part::Headphones => {
             let band: Vec<Pos2> = (0..=24)

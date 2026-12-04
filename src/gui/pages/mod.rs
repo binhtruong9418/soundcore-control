@@ -1,3 +1,4 @@
+mod controls;
 mod sound;
 
 use eframe::egui::{self, RichText};
@@ -8,7 +9,7 @@ use super::{
     client::Request,
     devices::{self, ModelPicks},
     settings::{self, Drafts},
-    theme::{self, ACCENT},
+    theme, widgets,
 };
 use crate::state::{Category, DaemonState};
 
@@ -99,11 +100,13 @@ pub fn show(
                 theme::card(ui, |ui| {
                     ui.label(title(category));
                     ui.add_space(4.0);
-                    if category.id == CategoryId::SoundModes {
-                        changes.extend(sound::show(ui, drafts, &category.settings));
-                    } else {
-                        changes.extend(generic(ui, drafts, category));
-                    }
+                    changes.extend(match category.id {
+                        CategoryId::SoundModes => sound::show(ui, drafts, &category.settings),
+                        CategoryId::ButtonConfiguration => {
+                            controls::show(ui, drafts, &category.settings)
+                        }
+                        _ => generic(ui, drafts, category),
+                    });
                 });
             }
             ui.add_space(8.0);
@@ -118,10 +121,7 @@ pub fn show(
 }
 
 fn title(category: &Category) -> RichText {
-    RichText::new(category.id.translate())
-        .size(16.0)
-        .color(ACCENT)
-        .strong()
+    widgets::title(category.id.translate())
 }
 
 fn generic(ui: &mut egui::Ui, drafts: &mut Drafts, category: &Category) -> Vec<(SettingId, Value)> {

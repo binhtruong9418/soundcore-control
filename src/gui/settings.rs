@@ -7,7 +7,10 @@ use openscq30_lib::settings::{
     SettingId, Value,
 };
 
-use super::theme::{ACCENT, CARD_ALT, MUTED, TEXT};
+use super::{
+    theme::{ACCENT, CARD_ALT, MUTED},
+    widgets::{self, CONTROL_HEIGHT},
+};
 
 #[derive(Default)]
 pub struct Drafts {
@@ -27,8 +30,10 @@ pub fn setting(
     match setting {
         Setting::Toggle { value } => {
             let mut checked = *value;
-            row(ui, &name, |ui| ui.add(toggle(&mut checked)).changed())
-                .then_some(Value::Bool(checked))
+            row(ui, &name, |ui| {
+                ui.add(widgets::toggle(&mut checked)).changed()
+            })
+            .then_some(Value::Bool(checked))
         }
         Setting::I32Range { setting, value } => range(ui, drafts, id, &name, setting, *value),
         Setting::Select { setting, value } => {
@@ -63,7 +68,10 @@ pub fn setting(
         Setting::ImportString {
             confirmation_message,
         } => import(ui, drafts, id, &name, confirmation_message.as_deref()),
-        Setting::Action => ui.button(name).clicked().then_some(Value::Bool(true)),
+        Setting::Action => ui
+            .add(widgets::button(name))
+            .clicked()
+            .then_some(Value::Bool(true)),
         Setting::TimeOfDay {
             minutes_after_midnight,
         } => time_of_day(ui, &name, *minutes_after_midnight).map(Value::I32),
@@ -71,9 +79,33 @@ pub fn setting(
     }
 }
 
+/// The bare control without its label, for settings laid out in a grid.
+pub fn control(
+    ui: &mut egui::Ui,
+    drafts: &mut Drafts,
+    id: SettingId,
+    setting: &Setting,
+) -> Option<Value> {
+    match setting {
+        Setting::Select { setting, value } => combo(ui, id, setting, Some(value), None)
+            .flatten()
+            .map(Value::String),
+        Setting::OptionalSelect { setting, value } => {
+            combo(ui, id, setting, value.as_ref(), Some("Disabled")).map(Value::OptionalString)
+        }
+        Setting::Toggle { value } => {
+            let mut checked = *value;
+            ui.add(widgets::toggle(&mut checked))
+                .changed()
+                .then_some(Value::Bool(checked))
+        }
+        _ => self::setting(ui, drafts, id, setting),
+    }
+}
+
 fn row<R>(ui: &mut egui::Ui, name: &str, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(name).color(TEXT));
+        ui.add(widgets::label(name));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), content)
             .inner
     })
@@ -81,7 +113,7 @@ fn row<R>(ui: &mut egui::Ui, name: &str, content: impl FnOnce(&mut egui::Ui) -> 
 }
 
 fn labelled<R>(ui: &mut egui::Ui, name: &str, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    ui.label(RichText::new(name).color(TEXT));
+    ui.add(widgets::label(name));
     content(ui)
 }
 
@@ -95,22 +127,16 @@ fn select(
     if setting.options.len() > 4 || text_length > 36 {
         return combo(ui, id, setting, value, None).flatten();
     }
-    let mut chosen = None;
-    ui.columns(setting.options.len().max(1), |columns| {
-        for (column, (option, label)) in columns
-            .iter_mut()
-            .zip(setting.options.iter().zip(&setting.localized_options))
-        {
-            let selected = value == Some(option);
-            let button = egui::Button::selectable(selected, label.as_str())
-                .wrap_mode(egui::TextWrapMode::Truncate)
-                .min_size(egui::vec2(column.available_width(), 34.0));
-            if column.add(button).clicked() && !selected {
-                chosen = Some(option.clone());
-            }
-        }
-    });
-    chosen
+    let labels: Vec<&str> = setting
+        .localized_options
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let selected =
+        value.and_then(|value| setting.options.iter().position(|option| option == value));
+    widgets::segmented(ui, &labels, selected)
+        .filter(|index| Some(*index) != selected)
+        .map(|index| setting.options[index].clone())
 }
 
 fn combo(
@@ -127,23 +153,20 @@ fn combo(
             |index| setting.localized_options[index].clone(),
         );
     let mut chosen = None;
-    egui::ComboBox::from_id_salt(id)
-        .selected_text(current)
-        .width(ui.available_width())
-        .show_ui(ui, |ui| {
-            if let Some(none_label) = none_label
-                && ui.selectable_label(value.is_none(), none_label).clicked()
-                && value.is_some()
-            {
-                chosen = Some(None);
+    widgets::dropdown(ui, id, current, |ui| {
+        if let Some(none_label) = none_label
+            && ui.selectable_label(value.is_none(), none_label).clicked()
+            && value.is_some()
+        {
+            chosen = Some(None);
+        }
+        for (option, label) in setting.options.iter().zip(&setting.localized_options) {
+            let selected = value == Some(option);
+            if ui.selectable_label(selected, label).clicked() && !selected {
+                chosen = Some(Some(option.clone()));
             }
-            for (option, label) in setting.options.iter().zip(&setting.localized_options) {
-                let selected = value == Some(option);
-                if ui.selectable_label(selected, label).clicked() && !selected {
-                    chosen = Some(Some(option.clone()));
-                }
-            }
-        });
+        }
+    });
     chosen
 }
 
@@ -157,8 +180,12 @@ fn range(
 ) -> Option<Value> {
     let draft = drafts.ranges.entry(id).or_insert(value);
     let response = labelled(ui, name, |ui| {
-        ui.add(
-            egui::Slider::new(draft, setting.range.clone()).step_by(f64::from(setting.step.max(1))),
+        widgets::slider(
+            ui,
+            draft,
+            setting.range.clone(),
+            f64::from(setting.step.max(1)),
+            "",
         )
     });
     let committed = response.drag_stopped() || (response.changed() && !response.dragged());
@@ -188,7 +215,8 @@ fn equalizer(
     let scale = 10f64.powi(i32::from(setting.fraction_digits));
     let mut committed = false;
     let mut dragging = false;
-    curve(ui, setting, draft);
+    let spacing = ui.spacing().item_spacing.x;
+    curve(ui, setting, draft, spacing);
     ui.add_enabled_ui(!read_only, |ui| {
         ui.columns(draft.len().max(1), |columns| {
             for ((column, gain), hz) in columns
@@ -202,11 +230,7 @@ fn equalizer(
                             .small()
                             .color(ACCENT),
                     );
-                    let response = ui.add(
-                        egui::Slider::new(gain, setting.min..=setting.max)
-                            .vertical()
-                            .show_value(false),
-                    );
+                    let response = widgets::band_slider(ui, gain, setting.min..=setting.max, 150.0);
                     dragging |= response.dragged();
                     committed |=
                         response.drag_stopped() || (response.changed() && !response.dragged());
@@ -229,55 +253,62 @@ fn equalizer(
     result
 }
 
-fn curve(ui: &mut egui::Ui, setting: &Equalizer, gains: &[i16]) {
-    let height = 90.0;
-    let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), height),
-        egui::Sense::hover(),
-    );
+/// Gain curve whose points sit above the band sliders laid out by `ui.columns`.
+fn curve(ui: &mut egui::Ui, setting: &Equalizer, gains: &[i16], spacing: f32) {
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 90.0), egui::Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 10.0, CARD_ALT);
     let span = f32::from(setting.max - setting.min).max(1.0);
-    let zero = rect.bottom() - (f32::from(-setting.min) / span) * rect.height();
+    let plot = rect.shrink2(egui::vec2(0.0, 10.0));
+    let y_of = |gain: i16| {
+        plot.bottom() - (f32::from(gain - setting.min) / span).clamp(0.0, 1.0) * plot.height()
+    };
     painter.hline(
-        rect.x_range(),
-        zero.clamp(rect.top(), rect.bottom()),
+        rect.x_range().shrink(10.0),
+        y_of(0.clamp(setting.min, setting.max)),
         egui::Stroke::new(1.0_f32, MUTED.gamma_multiply(0.4)),
     );
-    if gains.len() < 2 {
+    if gains.is_empty() {
         return;
     }
-    let step = rect.width() / (gains.len() - 1) as f32;
+    let count = gains.len() as f32;
+    let column = (rect.width() - spacing * (count - 1.0)) / count;
     let points: Vec<egui::Pos2> = gains
         .iter()
         .enumerate()
         .map(|(index, gain)| {
-            let level = f32::from(gain - setting.min) / span;
-            egui::pos2(
-                rect.left() + step * index as f32,
-                rect.bottom() - level.clamp(0.0, 1.0) * (rect.height() - 12.0) - 6.0,
-            )
+            let x = rect.left() + index as f32 * (column + spacing) + column / 2.0;
+            egui::pos2(x, y_of(*gain))
         })
         .collect();
-    let mut fill = points.clone();
-    fill.push(egui::pos2(rect.right(), rect.bottom()));
-    fill.push(egui::pos2(rect.left(), rect.bottom()));
-    painter.add(egui::Shape::convex_polygon(
-        fill,
-        ACCENT.gamma_multiply(0.12),
-        egui::Stroke::NONE,
-    ));
+    for pair in points.windows(2) {
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                pair[0],
+                pair[1],
+                egui::pos2(pair[1].x, rect.bottom()),
+                egui::pos2(pair[0].x, rect.bottom()),
+            ],
+            ACCENT.gamma_multiply(0.12),
+            egui::Stroke::NONE,
+        ));
+    }
     painter.add(egui::Shape::line(
-        points,
+        points.clone(),
         egui::Stroke::new(2.5_f32, ACCENT),
     ));
+    for point in points {
+        painter.circle_filled(point, 3.0, ACCENT);
+    }
 }
 
 fn time_of_day(ui: &mut egui::Ui, name: &str, minutes: i32) -> Option<i32> {
     let (mut hours, mut mins) = (minutes.div_euclid(60), minutes.rem_euclid(60));
     let changed = row(ui, name, |ui| {
         let minute = ui
-            .add(
+            .add_sized(
+                egui::vec2(48.0, CONTROL_HEIGHT),
                 egui::DragValue::new(&mut mins)
                     .range(0..=59)
                     .custom_formatter(|v, _| format!("{v:02.0}")),
@@ -285,7 +316,8 @@ fn time_of_day(ui: &mut egui::Ui, name: &str, minutes: i32) -> Option<i32> {
             .changed();
         ui.label(":");
         let hour = ui
-            .add(
+            .add_sized(
+                egui::vec2(48.0, CONTROL_HEIGHT),
                 egui::DragValue::new(&mut hours)
                     .range(0..=23)
                     .custom_formatter(|v, _| format!("{v:02.0}")),
@@ -307,9 +339,12 @@ fn hue_picker(
     let response = labelled(ui, name, |ui| {
         ui.horizontal(|ui| {
             let color = egui::ecolor::Hsva::new(*draft / 360.0, 0.9, 0.95, 1.0);
-            let (swatch, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
-            ui.painter().rect_filled(swatch, 6.0, color);
-            ui.add(egui::Slider::new(draft, 0.0..=360.0).suffix("°"))
+            let (swatch, _) = ui.allocate_exact_size(
+                egui::vec2(CONTROL_HEIGHT, CONTROL_HEIGHT),
+                egui::Sense::hover(),
+            );
+            ui.painter().rect_filled(swatch, 8.0, color);
+            widgets::slider(ui, draft, 0.0..=360.0, 1.0, "°")
         })
         .inner
     });
@@ -337,7 +372,7 @@ fn custom_profiles(
     setting: &Select,
     value: Option<&Cow<'static, str>>,
 ) -> Option<Value> {
-    ui.label(RichText::new(name).color(TEXT));
+    ui.add(widgets::label(name));
     let mut result = None;
     if !setting.options.is_empty()
         && let Some(Some(chosen)) = combo(ui, id, setting, value, Some("—"))
@@ -345,15 +380,24 @@ fn custom_profiles(
         result = Some(Value::String(chosen));
     }
     ui.horizontal(|ui| {
+        let gap = ui.spacing().item_spacing.x;
+        let buttons = if value.is_some() {
+            110.0 + 80.0 + gap
+        } else {
+            110.0
+        };
         let text = drafts.texts.entry(id).or_default();
-        ui.add(
-            egui::TextEdit::singleline(text)
-                .hint_text("Profile name")
-                .desired_width(170.0),
-        );
+        ui.add(widgets::input(
+            text,
+            "New profile name",
+            ui.available_width() - buttons - gap,
+        ));
         let name = text.trim().to_owned();
         if ui
-            .add_enabled(!name.is_empty(), egui::Button::new("Save current"))
+            .add_enabled(
+                !name.is_empty(),
+                widgets::primary_button("Save current").min_size(egui::vec2(110.0, CONTROL_HEIGHT)),
+            )
             .clicked()
         {
             result = Some(Value::ModifiableSelectCommand(
@@ -362,7 +406,9 @@ fn custom_profiles(
             text.clear();
         }
         if let Some(selected) = value
-            && ui.button("Delete").clicked()
+            && ui
+                .add(widgets::button("Delete").min_size(egui::vec2(80.0, CONTROL_HEIGHT)))
+                .clicked()
         {
             result = Some(Value::ModifiableSelectCommand(
                 ModifiableSelectCommand::Remove(selected.clone()),
@@ -378,9 +424,9 @@ fn multi_select(
     setting: &Select,
     values: &[Cow<'static, str>],
 ) -> Option<Value> {
-    ui.label(RichText::new(name).color(TEXT));
+    ui.add(widgets::label(name));
     if setting.options.is_empty() {
-        ui.label(RichText::new("Nothing to choose yet").color(MUTED));
+        ui.add(widgets::caption("Nothing to choose yet"));
         return None;
     }
     let mut result = None;
@@ -411,15 +457,15 @@ fn removable_list(
     setting: &Select,
     values: &[Cow<'static, str>],
 ) -> Option<Value> {
-    ui.label(RichText::new(name).color(TEXT));
+    ui.add(widgets::label(name));
     if setting.options.is_empty() {
-        ui.label(RichText::new("No paired devices reported").color(MUTED));
+        ui.add(widgets::caption("No paired devices reported"));
         return None;
     }
     let mut result = None;
     for (option, label) in setting.options.iter().zip(&setting.localized_options) {
         row(ui, label, |ui| {
-            if ui.small_button("Remove").clicked() {
+            if ui.add(widgets::button("Remove")).clicked() {
                 result = Some(Value::MultiSelectWithRemoveCommand(
                     MultiSelectWithRemoveCommand::Remove(option.clone()),
                 ));
@@ -437,12 +483,9 @@ fn information(ui: &mut egui::Ui, name: &str, value: &str) {
         row(ui, name, |ui| ui.label(RichText::new(value).color(MUTED)));
         return;
     }
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(name).color(TEXT));
-        if ui.small_button("Copy").clicked() {
-            ui.ctx().copy_text(value.to_owned());
-        }
-    });
+    if row(ui, name, |ui| ui.add(widgets::button("Copy")).clicked()) {
+        ui.ctx().copy_text(value.to_owned());
+    }
     let mut text = value;
     ui.add(
         egui::TextEdit::multiline(&mut text)
@@ -459,7 +502,7 @@ fn import(
     name: &str,
     confirmation: Option<&str>,
 ) -> Option<Value> {
-    ui.label(RichText::new(name).color(TEXT));
+    ui.add(widgets::label(name));
     let text = drafts.texts.entry(id).or_default();
     ui.add(
         egui::TextEdit::multiline(text)
@@ -468,36 +511,13 @@ fn import(
             .desired_width(f32::INFINITY),
     );
     if let Some(confirmation) = confirmation {
-        ui.label(RichText::new(confirmation).small().color(MUTED));
+        ui.add(widgets::caption(confirmation));
     }
     if ui
-        .add_enabled(!text.trim().is_empty(), egui::Button::new("Import"))
+        .add_enabled(!text.trim().is_empty(), widgets::primary_button("Import"))
         .clicked()
     {
         return Some(Value::String(std::mem::take(text).into()));
     }
     None
-}
-
-fn toggle(on: &mut bool) -> impl egui::Widget + '_ {
-    move |ui: &mut egui::Ui| {
-        let size = ui.spacing().interact_size.y * egui::vec2(2.0, 1.0);
-        let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
-        if response.clicked() {
-            *on = !*on;
-            response.mark_changed();
-        }
-        if ui.is_rect_visible(rect) {
-            let t = ui.ctx().animate_bool_responsive(response.id, *on);
-            let visuals = ui.style().interact_selectable(&response, *on);
-            let radius = 0.5 * rect.height();
-            let fill = if *on { ACCENT } else { visuals.bg_fill };
-            ui.painter()
-                .rect_filled(rect.expand(visuals.expansion), radius, fill);
-            let x = egui::lerp((rect.left() + radius)..=(rect.right() - radius), t);
-            ui.painter()
-                .circle_filled(egui::pos2(x, rect.center().y), 0.75 * radius, TEXT);
-        }
-        response
-    }
 }

@@ -6,6 +6,7 @@ mod images;
 mod pages;
 mod settings;
 mod theme;
+mod widgets;
 
 use anyhow::{Context, Result, anyhow};
 use eframe::egui;

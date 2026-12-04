@@ -10,6 +10,7 @@ use super::{
     pages::{self, Tab},
     settings::Drafts,
     theme::{self, BAD, MUTED, TEXT},
+    widgets,
 };
 use crate::state::{Connection, DaemonState};
 
@@ -91,16 +92,11 @@ impl App {
         } else {
             tabs[0]
         };
-        ui.columns(tabs.len(), |columns| {
-            for (column, tab) in columns.iter_mut().zip(tabs) {
-                let button = egui::Button::selectable(active == *tab, tab.label())
-                    .wrap_mode(egui::TextWrapMode::Extend)
-                    .min_size(egui::vec2(column.available_width(), 32.0));
-                if column.add(button).clicked() {
-                    self.tab = *tab;
-                }
-            }
-        });
+        let labels: Vec<&str> = tabs.iter().map(|tab| tab.label()).collect();
+        let selected = tabs.iter().position(|tab| *tab == active);
+        if let Some(index) = widgets::segmented(ui, &labels, selected) {
+            self.tab = tabs[index];
+        }
         active
     }
 
@@ -161,30 +157,42 @@ impl App {
         self.send(request);
 
         let tabs = pages::available(&self.state);
+        let tab = (!tabs.is_empty()).then(|| {
+            let tab = self.tab_bar(ui, &tabs);
+            ui.add_space(8.0);
+            tab
+        });
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
-                let request = devices::unrecognized(ui, &self.state, &mut self.picks);
-                self.send(request);
-                if tabs.is_empty() {
-                    if self
-                        .state
-                        .candidates
-                        .iter()
-                        .all(|candidate| candidate.model.is_some())
-                    {
-                        self.empty(ui);
-                    }
-                    return;
-                }
-                let tab = self.tab_bar(ui, &tabs);
-                ui.add_space(4.0);
-                let output = pages::show(ui, tab, &self.state, &mut self.drafts, &mut self.picks);
-                if !output.changes.is_empty() {
-                    self.client.send(Request::Set(output.changes));
-                }
-                self.send(output.request);
+                egui::Frame::new()
+                    .inner_margin(egui::Margin {
+                        right: 10,
+                        ..Default::default()
+                    })
+                    .show(ui, |ui| self.page(ui, tab));
             });
+    }
+
+    fn page(&mut self, ui: &mut egui::Ui, tab: Option<Tab>) {
+        let request = devices::unrecognized(ui, &self.state, &mut self.picks);
+        self.send(request);
+        let Some(tab) = tab else {
+            if self
+                .state
+                .candidates
+                .iter()
+                .all(|candidate| candidate.model.is_some())
+            {
+                self.empty(ui);
+            }
+            return;
+        };
+        let output = pages::show(ui, tab, &self.state, &mut self.drafts, &mut self.picks);
+        if !output.changes.is_empty() {
+            self.client.send(Request::Set(output.changes));
+        }
+        self.send(output.request);
     }
 }
 

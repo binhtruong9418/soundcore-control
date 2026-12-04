@@ -10,6 +10,8 @@ Rust desktop app controlling Soundcore devices on Linux. Read README.md first.
 - `src/gui/` — egui client of the daemon: `client.rs` (D-Bus), `header.rs`, `pages/` (tabs, curated Sound page),
   `settings.rs` (widget for every `Setting` variant), `devices.rs` (device switcher, model picker),
   `images.rs` (bundled photos in `assets/devices/`, user override in `~/.config/soundcore-control/devices/`).
+  `widgets.rs` holds the shared components (label, caption, title, button, primary_button, segmented, input,
+  dropdown, slider, toggle); use them instead of raw egui widgets so heights and styling stay consistent.
 - `src/state.rs` — `DaemonState`, serialized as JSON over D-Bus. `src/battery.rs` — battery parsing and labels.
 - `src/window.rs` — single window instance, respawning self (uses `$APPIMAGE` when packaged).
 - `vendor/ksni` — ksni 0.3.6 patched with `Tray::label()` → `XAyatanaLabel` + `XAyatanaNewLabel`. Do not format or
