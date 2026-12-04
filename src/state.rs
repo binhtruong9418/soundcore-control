@@ -4,6 +4,8 @@ use openscq30_lib::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::config::Config;
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Connection {
@@ -49,6 +51,17 @@ pub struct DaemonState {
     pub categories: Vec<Category>,
     /// Last failed command while connected; does not change `connection`.
     pub last_error: Option<String>,
+    #[serde(default)]
+    pub automation: Automation,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Automation {
+    pub config: Config,
+    /// Whether PipeWire can be watched for microphone use.
+    pub available: bool,
+    pub in_call: bool,
 }
 
 impl DaemonState {
@@ -103,6 +116,11 @@ mod tests {
                 settings: vec![(SettingId::TouchTone, Setting::Toggle { value: true })],
             }],
             last_error: None,
+            automation: Automation {
+                available: true,
+                in_call: true,
+                ..Automation::default()
+            },
         };
 
         let json = serde_json::to_string(&state).unwrap();

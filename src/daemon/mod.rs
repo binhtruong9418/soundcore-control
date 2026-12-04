@@ -1,19 +1,24 @@
 mod battery_log;
 mod bluez;
 mod manager;
+mod meeting;
 mod notify;
 mod service;
 mod tray;
 
 use anyhow::{Context, Result};
 use openscq30_lib::OpenSCQ30Session;
-use tokio::sync::{mpsc, watch};
+use tokio::{
+    signal::unix::{SignalKind, signal},
+    sync::{mpsc, watch},
+};
 
 pub use manager::Backend;
 use manager::Manager;
 use service::DaemonInterface;
 
 use crate::{
+    config,
     ipc::{BUS_NAME, OBJECT_PATH},
     state::DaemonState,
     window,
@@ -32,11 +37,17 @@ pub struct Options {
 pub async fn run(options: Options) -> Result<()> {
     let (state_tx, state_rx) = watch::channel(DaemonState::default());
     let (command_tx, command_rx) = mpsc::unbounded_channel();
+    let initial = config::path()
+        .map(|path| config::load(&path))
+        .unwrap_or_default();
+    state_tx.send_modify(|state| state.automation.config = initial.clone());
+    let (config_tx, config_rx) = watch::channel(initial);
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
     let interface = DaemonInterface {
         state: state_rx.clone(),
         commands: command_tx.clone(),
         events: event_tx.clone(),
+        config: config_tx,
     };
     let bus = match zbus::connection::Builder::session()?
         .name(BUS_NAME)?
@@ -60,6 +71,11 @@ pub async fn run(options: Options) -> Result<()> {
         tokio::spawn(battery_log::run(state_rx.clone()));
     }
     tokio::spawn(notify::run(state_rx.clone()));
+    tokio::spawn(meeting::run(
+        state_tx.clone(),
+        config_rx,
+        command_tx.clone(),
+    ));
     tokio::spawn(tray::run(state_rx, command_tx, event_tx));
     let manager = tokio::spawn(
         Manager::new(
@@ -72,6 +88,8 @@ pub async fn run(options: Options) -> Result<()> {
         .run(),
     );
 
+    let mut terminate =
+        signal(SignalKind::terminate()).context("could not listen for termination")?;
     loop {
         tokio::select! {
             event = event_rx.recv() => match event {
@@ -79,6 +97,7 @@ pub async fn run(options: Options) -> Result<()> {
                 Some(Event::Quit) | None => break,
             },
             _ = tokio::signal::ctrl_c() => break,
+            _ = terminate.recv() => break,
         }
     }
     manager.abort();

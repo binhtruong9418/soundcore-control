@@ -9,6 +9,7 @@ use openscq30_lib::DeviceModel;
 use tokio::sync::mpsc;
 
 use crate::{
+    config::Config,
     ipc::{BUS_NAME, DaemonProxy, SettingChanges},
     state::DaemonState,
     window,
@@ -16,6 +17,7 @@ use crate::{
 
 pub enum Request {
     Set(SettingChanges),
+    SetConfig(Config),
     Reconnect,
     Disconnect,
     SelectDevice(String),
@@ -142,6 +144,13 @@ async fn forward_requests(
         let result = match request {
             Request::Set(changes) => match serde_json::to_string(&changes) {
                 Ok(json) => proxy.set_settings(&json).await,
+                Err(error) => {
+                    sink.send(Update::Error(error.to_string()));
+                    continue;
+                }
+            },
+            Request::SetConfig(config) => match serde_json::to_string(&config) {
+                Ok(json) => proxy.set_config(&json).await,
                 Err(error) => {
                     sink.send(Update::Error(error.to_string()));
                     continue;

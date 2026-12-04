@@ -1,3 +1,4 @@
+mod automation;
 mod battery;
 mod controls;
 mod sound;
@@ -130,11 +131,21 @@ pub fn show(
             ui.add_space(8.0);
         }
     });
-    let request = if tab == Tab::About {
+    let mut request = if tab == Tab::About {
         devices::model_override(ui, state, picks)
     } else {
         None
     };
+    if tab == Tab::Settings && state.setting(SettingId::AmbientSoundMode).is_some() {
+        theme::card(ui, |ui| {
+            ui.label(widgets::title("Automation"));
+            ui.add_space(4.0);
+            if let Some(config) = automation::show(ui, state) {
+                request = Some(Request::SetConfig(config));
+            }
+        });
+        ui.add_space(8.0);
+    }
     Output { changes, request }
 }
 

@@ -253,6 +253,7 @@ impl Manager {
             candidates: candidates.clone(),
             categories: categories(device.as_ref()),
             last_error: last_error.clone(),
+            ..DaemonState::default()
         };
         self.publish(snapshot(&candidates, &last_error));
 
@@ -361,8 +362,10 @@ impl Manager {
         }
     }
 
-    fn publish(&self, state: DaemonState) {
+    /// Replaces the device part of the state; `automation` belongs to the meeting watcher.
+    fn publish(&self, mut state: DaemonState) {
         self.state.send_if_modified(|current| {
+            state.automation = current.automation.clone();
             let changed = *current != state;
             *current = state;
             changed
@@ -458,7 +461,9 @@ mod tests {
     impl Harness {
         async fn start(model: DeviceModel) -> Self {
             let session = OpenSCQ30Session::new_with_in_memory_db().await.unwrap();
-            let (state_tx, state) = watch::channel(DaemonState::default());
+            let mut initial = DaemonState::default();
+            initial.automation.in_call = true;
+            let (state_tx, state) = watch::channel(initial);
             let (commands, command_rx) = mpsc::unbounded_channel();
             let manager = Manager::new(session, Backend::Demo(model), None, state_tx, command_rx);
             Self {
@@ -499,6 +504,10 @@ mod tests {
         assert!(connected.setting(SettingId::VolumeAdjustments).is_some());
         assert!(connected.setting(SettingId::LeftSinglePress).is_some());
         assert!(!Battery::from_state(&connected).panel_label().is_empty());
+        assert!(
+            connected.automation.in_call,
+            "publish must keep the automation state"
+        );
     }
 
     #[tokio::test]

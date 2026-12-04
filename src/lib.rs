@@ -1,5 +1,6 @@
 pub mod battery;
 pub mod catalog;
+pub mod config;
 pub mod control;
 pub mod daemon;
 pub mod gui;

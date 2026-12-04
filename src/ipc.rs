@@ -13,6 +13,7 @@ pub type SettingChanges = Vec<(SettingId, Value)>;
 pub trait Daemon {
     fn state(&self) -> zbus::Result<String>;
     fn set_settings(&self, changes: &str) -> zbus::Result<()>;
+    fn set_config(&self, config: &str) -> zbus::Result<()>;
     fn reconnect(&self) -> zbus::Result<()>;
     fn disconnect(&self) -> zbus::Result<()>;
     fn select_device(&self, mac_address: &str) -> zbus::Result<()>;

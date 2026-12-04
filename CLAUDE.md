@@ -13,6 +13,9 @@ Rust desktop app controlling Soundcore devices on Linux. Read README.md first.
   `widgets.rs` holds the shared components (label, caption, title, button, primary_button, segmented, input,
   dropdown, slider, toggle); use them instead of raw egui widgets so heights and styling stay consistent.
 - `src/control.rs` — CLI setting commands: id aliases, text → `Value`, next value for `cycle`, listing.
+- `src/config.rs` — user settings in `~/.config/soundcore-control/config.json`, owned by the daemon (`SetConfig`),
+  published in `DaemonState.automation`. `daemon/meeting.rs` watches `pw-dump --monitor` for microphone recordings and
+  switches the ambient mode during calls; `manager::publish` keeps `automation` intact.
 - `src/visibility.rs` — which sound-mode controls apply to the active ambient/noise canceling mode (GUI and tray).
 - `src/state.rs` — `DaemonState`, serialized as JSON over D-Bus. `src/battery.rs` — battery parsing, labels and
   low-battery alerts. `src/history.rs` — battery log (`~/.local/share/soundcore-control/battery.jsonl`, 7 days),

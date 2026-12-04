@@ -103,7 +103,7 @@ pub fn control(
     }
 }
 
-fn row<R>(ui: &mut egui::Ui, name: &str, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
+pub(crate) fn row<R>(ui: &mut egui::Ui, name: &str, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.horizontal(|ui| {
         ui.add(widgets::label(name));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), content)

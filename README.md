@@ -23,6 +23,10 @@ Soundcore R50i NC, battery in the top bar:
 ## Features
 
 - **Top bar battery**: `L70 R60` next to the tray icon, `⚡` while charging, `C80` for the case, `80%` for headphones.
+- **Meeting mode** (opt-in, Settings → Automation): while an app records from a microphone, such as a video call,
+  the earbuds switch to noise canceling (or the mode you pick) and switch back afterwards. Recording the sound you are
+  playing, as screen recorders do, does not count. Needs PipeWire (`pw-dump`). Tools that keep the microphone open
+  all the time, such as noise suppression filters, make every moment look like a call.
 - **Battery care**: a notification when an earbud drops to 20 % and again at 10 % (not while a bud rests in the
   case), a 24-hour battery chart and an estimate of the time left in the About tab. Readings stay on your computer
   (`~/.local/share/soundcore-control/battery.jsonl`, last 7 days).

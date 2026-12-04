@@ -6,12 +6,13 @@ use tokio::sync::{mpsc, oneshot, watch};
 use zbus::{fdo, object_server::SignalEmitter};
 
 use super::{Event, manager::Command};
-use crate::{ipc::SettingChanges, state::DaemonState};
+use crate::{config::Config, ipc::SettingChanges, state::DaemonState};
 
 pub struct DaemonInterface {
     pub state: watch::Receiver<DaemonState>,
     pub commands: mpsc::UnboundedSender<Command>,
     pub events: mpsc::UnboundedSender<Event>,
+    pub config: watch::Sender<Config>,
 }
 
 #[zbus::interface(name = "io.github.binhtruong9418.SoundcoreControl1")]
@@ -31,6 +32,17 @@ impl DaemonInterface {
             .await
             .map_err(|_| fdo::Error::Failed("The daemon is shutting down".into()))?
             .map_err(fdo::Error::Failed)
+    }
+
+    fn set_config(&self, config: &str) -> fdo::Result<()> {
+        let config: Config = serde_json::from_str(config)
+            .map_err(|error| fdo::Error::InvalidArgs(error.to_string()))?;
+        self.config.send_if_modified(|current| {
+            let changed = *current != config;
+            *current = config;
+            changed
+        });
+        Ok(())
     }
 
     fn reconnect(&self) {
