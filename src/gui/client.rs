@@ -23,6 +23,8 @@ pub enum Request {
     SelectDevice(String),
     SetModel(String, DeviceModel),
     StartService,
+    /// Stops the tray service.
+    Quit,
 }
 
 pub enum Update {
@@ -164,6 +166,7 @@ async fn forward_requests(
                 window::spawn_self(&["daemon"]);
                 Ok(())
             }
+            Request::Quit => proxy.quit().await,
         };
         if let Err(error) = result {
             sink.send(Update::Error(describe(&error)));

@@ -11,11 +11,14 @@ use super::{
     pages::{self, Tab},
     settings::Drafts,
     theme::{self, BAD, MUTED, TEXT},
+    update::Updater,
     widgets,
 };
 use crate::state::{Connection, DaemonState};
 
 const TOAST_DURATION: Duration = Duration::from_secs(5);
+/// Longest wait for the tray service to quit before the window closes for a restart.
+const RESTART_DELAY: Duration = Duration::from_secs(3);
 /// Right-hand strip kept free for the floating scroll bar; every section shares it so widths match.
 const SCROLL_GUTTER: i8 = 10;
 
@@ -38,6 +41,9 @@ pub struct App {
     picks: ModelPicks,
     history: pages::History,
     hearing: Hearing,
+    updater: Updater,
+    /// When restarting into an update began; the window closes shortly after.
+    restarting: Option<Instant>,
     photos: Photos,
     toast: Option<(String, Instant)>,
 }
@@ -54,6 +60,8 @@ impl App {
             picks: ModelPicks::default(),
             history: pages::History::default(),
             hearing: Hearing::default(),
+            updater: Updater::default(),
+            restarting: None,
             photos: Photos::default(),
             toast: None,
         }
@@ -197,6 +205,8 @@ impl App {
                 .all(|candidate| candidate.model.is_some())
             {
                 self.empty(ui);
+                ui.add_space(8.0);
+                self.update_card(ui);
             }
             return;
         };
@@ -213,12 +223,29 @@ impl App {
             self.client.send(Request::Set(output.changes));
         }
         self.send(output.request);
+        if tab == Tab::About {
+            self.update_card(ui);
+        }
+    }
+
+    fn update_card(&mut self, ui: &mut egui::Ui) {
+        if self.updater.show(ui) && self.restarting.is_none() {
+            self.client.send(Request::Quit);
+            self.restarting = Some(Instant::now());
+        }
     }
 }
 
 impl eframe::App for App {
     fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
         self.handle_updates(context);
+        if let Some(at) = self.restarting {
+            if !self.service_running || at.elapsed() >= RESTART_DELAY {
+                context.send_viewport_cmd(egui::ViewportCommand::Close);
+            } else {
+                context.request_repaint_after(Duration::from_millis(100));
+            }
+        }
         self.toast(context);
         egui::CentralPanel::default()
             .frame(

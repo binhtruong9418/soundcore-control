@@ -23,6 +23,9 @@ Rust desktop app controlling Soundcore devices on Linux. Read README.md first.
   low-battery alerts. `src/history.rs` — battery log (`~/.local/share/soundcore-control/battery.jsonl`, 7 days),
   written by `daemon/battery_log.rs` (not in demo mode) and charted in the About tab (`gui/pages/battery.rs`).
 - `src/window.rs` — single window instance, respawning self (uses `$APPIMAGE` when packaged).
+- `src/update.rs` — latest GitHub release, SHA-256-verified AppImage replacement in place; `gui/update.rs` is the
+  version card in About (check, update, restart). Release assets keep the fixed name
+  `Soundcore-Control-x86_64.AppImage`.
 - `vendor/ksni` — ksni 0.3.6 patched with `Tray::label()` → `XAyatanaLabel` + `XAyatanaNewLabel`. Do not format or
   refactor it.
 

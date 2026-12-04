@@ -7,6 +7,7 @@ mod images;
 mod pages;
 mod settings;
 mod theme;
+mod update;
 mod widgets;
 
 use anyhow::{Context, Result, anyhow};

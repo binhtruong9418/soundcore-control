@@ -111,14 +111,17 @@ openscq30's simulated devices in the test suite; please open an issue if yours m
 
 ### AppImage
 
-Download `Soundcore-Control-*.AppImage` from the
+Download `Soundcore-Control-x86_64.AppImage` from the
 [releases](https://github.com/binhtruong9418/soundcore-control/releases), then:
 
 ```bash
-chmod +x Soundcore-Control-*.AppImage
-./Soundcore-Control-*.AppImage                 # open the window (starts the tray service)
-./Soundcore-Control-*.AppImage autostart on    # start the tray service at login
+chmod +x Soundcore-Control-x86_64.AppImage
+./Soundcore-Control-x86_64.AppImage                 # open the window (starts the tray service)
+./Soundcore-Control-x86_64.AppImage autostart on    # start the tray service at login
 ```
+
+To update, open About → **Check for updates** → **Update**, then **Restart**. The new version is downloaded from
+GitHub, checked against its published SHA-256 and written over the same file, so autostart keeps working.
 
 ### From source
 
