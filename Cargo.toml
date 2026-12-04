@@ -1,6 +1,6 @@
 [package]
 name = "soundcore-control"
-version = "0.3.2"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Linux controller for Soundcore earbuds with battery levels in the top bar"
@@ -36,6 +36,24 @@ strum = "0.28"
 [profile.release]
 lto = "thin"
 strip = true
+
+[package.metadata.deb]
+maintainer = "binhtruong9418 <binhtruong9418@users.noreply.github.com>"
+section = "sound"
+priority = "optional"
+extended-description = """\
+Shows the battery of each earbud next to the tray icon in the top bar and gives a settings window for \
+noise canceling, the equalizer, button gestures and every other setting the device exposes."""
+# Loaded at run time by the window, so `$auto` misses them.
+depends = "$auto, libegl1, libgl1, libwayland-client0, libwayland-egl1, libxkbcommon0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrandr2"
+recommends = "bluez, pipewire-bin, pkexec"
+assets = [
+    ["target/release/soundcore-control", "usr/bin/", "755"],
+    ["packaging/soundcore-control.desktop", "usr/share/applications/", "644"],
+    ["packaging/soundcore-control.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["packaging/soundcore-control-daemon.desktop", "etc/xdg/autostart/", "644"],
+    ["README.md", "usr/share/doc/soundcore-control/", "644"],
+]
 
 # ksni with Ayatana label support (XAyatanaLabel), used to show battery text next to the tray icon.
 [patch.crates-io]
