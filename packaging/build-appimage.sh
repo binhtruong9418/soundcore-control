@@ -19,6 +19,7 @@ cp packaging/soundcore-control.svg "$appdir/soundcore-control.svg"
 cp "$appdir/usr/share/applications/soundcore-control.desktop" "$appdir/"
 ln -s usr/bin/soundcore-control "$appdir/AppRun"
 
-output="Soundcore-Control-${version}-x86_64.AppImage"
-APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 appimagetool --no-appstream "$appdir" "$output"
+# A fixed name, so updating replaces the same file and autostart keeps pointing at it.
+output="Soundcore-Control-x86_64.AppImage"
+APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 VERSION="$version" appimagetool --no-appstream "$appdir" "$output"
 printf 'Built %s\n' "$output"
