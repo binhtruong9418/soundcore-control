@@ -1,9 +1,12 @@
 use eframe::egui::{self, RichText, Stroke};
 use openscq30_lib::settings::{Select, Setting, SettingId, Value};
 
-use crate::gui::{
-    settings::{self, Drafts},
-    theme::{ACCENT, CARD_ALT, MUTED, TEXT},
+use crate::{
+    gui::{
+        settings::{self, Drafts},
+        theme::{ACCENT, CARD_ALT, MUTED, TEXT},
+    },
+    visibility::{self, select},
 };
 
 pub fn show(
@@ -89,103 +92,31 @@ fn hint(option: &str) -> Option<&'static str> {
     }
 }
 
-fn select(settings: &[(SettingId, Setting)], wanted: SettingId) -> Option<(&Select, &str)> {
-    settings.iter().find_map(|(id, setting)| match setting {
-        Setting::Select { setting, value } if *id == wanted => Some((setting, value.as_ref())),
-        _ => None,
-    })
-}
-
-/// Hides controls that only apply to an ambient or noise canceling mode that is not active.
+/// The ambient mode has its own cards; the rest follows the active modes.
 fn hidden(settings: &[(SettingId, Setting)], id: SettingId) -> bool {
     if id == SettingId::AmbientSoundMode {
         return select(settings, id).is_some();
     }
-    let name = id.to_string().to_ascii_lowercase();
-    let noise_canceling = name.contains("noisecanceling");
-    if let Some((modes, ambient)) = select(settings, SettingId::AmbientSoundMode)
-        && modes
-            .options
-            .iter()
-            .filter(|mode| mode.as_ref() != ambient)
-            .any(|mode| name.contains(&mode.to_ascii_lowercase()))
-    {
-        return true;
-    }
-    if noise_canceling
-        && let Some((modes, current)) = select(settings, SettingId::NoiseCancelingMode)
-    {
-        return modes
-            .options
-            .iter()
-            .filter(|mode| mode.as_ref() != current)
-            .any(|mode| name.starts_with(&mode.to_ascii_lowercase()));
-    }
-    false
+    visibility::inactive(settings, id)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn choice(options: &[&'static str], value: &'static str) -> Setting {
-        Setting::Select {
-            setting: Select {
-                options: options.iter().map(|option| (*option).into()).collect(),
-                localized_options: options.iter().map(|option| (*option).to_owned()).collect(),
-            },
-            value: value.into(),
-        }
-    }
-
-    fn sound_modes(ambient: &'static str, nc_mode: &'static str) -> Vec<(SettingId, Setting)> {
-        vec![
-            (
-                SettingId::AmbientSoundMode,
-                choice(&["NoiseCanceling", "Transparency", "Normal"], ambient),
-            ),
-            (
-                SettingId::NoiseCancelingMode,
-                choice(&["Manual", "Adaptive", "MultiScene"], nc_mode),
-            ),
-        ]
-    }
-
     #[test]
-    fn shows_only_the_active_noise_canceling_controls() {
-        let settings = sound_modes("NoiseCanceling", "Manual");
-        assert!(!hidden(&settings, SettingId::NoiseCancelingMode));
-        assert!(!hidden(&settings, SettingId::ManualNoiseCanceling));
-        assert!(hidden(&settings, SettingId::AdaptiveNoiseCanceling));
-        assert!(hidden(&settings, SettingId::MultiSceneNoiseCanceling));
-        assert!(hidden(&settings, SettingId::TransparencyMode));
-        assert!(!hidden(&settings, SettingId::WindNoiseSuppression));
-    }
-
-    #[test]
-    fn hides_noise_canceling_controls_in_other_modes() {
-        let settings = sound_modes("Transparency", "Manual");
-        assert!(hidden(&settings, SettingId::NoiseCancelingMode));
-        assert!(hidden(&settings, SettingId::ManualNoiseCanceling));
-        assert!(!hidden(&settings, SettingId::TransparencyMode));
-    }
-
-    #[test]
-    fn hides_settings_named_after_an_inactive_ambient_mode() {
+    fn ambient_mode_is_shown_as_cards_only() {
         let settings = vec![(
             SettingId::AmbientSoundMode,
-            choice(
-                &["NoiseCanceling", "Transparency", "Normal", "AirplaneMode"],
-                "Normal",
-            ),
+            Setting::Select {
+                setting: Select {
+                    options: vec!["Normal".into()],
+                    localized_options: vec!["Normal".into()],
+                },
+                value: "Normal".into(),
+            },
         )];
-        assert!(hidden(&settings, SettingId::AirplaneMode));
-        assert!(!hidden(&settings, SettingId::WindNoiseSuppression));
-    }
-
-    #[test]
-    fn keeps_everything_without_an_ambient_selector() {
-        assert!(!hidden(&[], SettingId::ManualNoiseCanceling));
+        assert!(hidden(&settings, SettingId::AmbientSoundMode));
         assert!(!hidden(&[], SettingId::AmbientSoundMode));
     }
 }

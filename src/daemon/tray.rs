@@ -2,11 +2,14 @@ use ksni::{
     MenuItem, TrayMethods,
     menu::{RadioGroup, RadioItem, StandardItem, SubMenu},
 };
-use openscq30_lib::settings::{Setting, SettingId, Value};
+use std::borrow::Cow;
+
+use openscq30_i18n::Translate;
+use openscq30_lib::settings::{CategoryId, Select, Setting, SettingId, Value};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use super::{Event, manager::Command};
-use crate::{battery::Battery, state::DaemonState};
+use crate::{battery::Battery, state::DaemonState, visibility};
 
 const ICON: &str = "audio-headphones-symbolic";
 
@@ -56,45 +59,155 @@ impl Tray {
             .send(Command::SetSettings(vec![(id, value)], reply));
     }
 
-    fn ambient_menu(&self) -> Option<MenuItem<Self>> {
-        let Some(Setting::Select { setting, value }) =
-            self.state.setting(SettingId::AmbientSoundMode)
-        else {
-            return None;
-        };
-        let selected = setting.options.iter().position(|option| option == value)?;
-        let options = setting.options.clone();
-        Some(
-            SubMenu {
-                label: format!("Ambient sound: {}", setting.localized_options[selected]),
-                enabled: self.state.is_connected(),
-                submenu: vec![
-                    RadioGroup {
-                        selected,
-                        select: Box::new(move |tray: &mut Self, index| {
-                            if let Some(option) = options.get(index) {
-                                tray.set(
-                                    SettingId::AmbientSoundMode,
-                                    Value::String(option.clone()),
-                                );
-                            }
-                        }),
-                        options: setting
-                            .localized_options
-                            .iter()
-                            .map(|label| RadioItem {
-                                label: label.clone(),
-                                ..Default::default()
-                            })
-                            .collect(),
+    /// Sound mode, noise canceling and equalizer choices the device offers right now.
+    fn quick_menus(&self) -> Vec<MenuItem<Self>> {
+        if !self.state.is_connected() {
+            return Vec::new();
+        }
+        let sound_modes = self
+            .state
+            .categories
+            .iter()
+            .filter(|category| category.id == CategoryId::SoundModes)
+            .flat_map(|category| {
+                category
+                    .settings
+                    .iter()
+                    .filter(|(id, _)| !visibility::inactive(&category.settings, *id))
+            });
+        let equalizer = [
+            SettingId::PresetEqualizerProfile,
+            SettingId::CustomEqualizerProfile,
+        ]
+        .into_iter()
+        .filter_map(|id| Some((id, self.state.setting(id)?)));
+        sound_modes
+            .map(|(id, setting)| (*id, setting))
+            .chain(equalizer)
+            .filter_map(|(id, setting)| {
+                let (choices, selected) = choices(setting)?;
+                Some(choice_menu(id, choices, selected))
+            })
+            .collect()
+    }
+}
+
+type Entry = (String, Option<Cow<'static, str>>);
+
+/// Radio entries `(label, value)` and the index of the current one (out of range when none is).
+fn choices(setting: &Setting) -> Option<(Vec<(String, Value)>, usize)> {
+    let options = |select: &Select| {
+        select
+            .options
+            .iter()
+            .zip(&select.localized_options)
+            .map(|(option, label)| (label.clone(), Some(option.clone())))
+            .collect::<Vec<_>>()
+    };
+    let (entries, current): (Vec<Entry>, Option<&Cow<'static, str>>) = match setting {
+        Setting::Select { setting, value } => (options(setting), Some(value)),
+        Setting::OptionalSelect { setting, value } => (
+            std::iter::once(("Disabled".to_owned(), None))
+                .chain(options(setting))
+                .collect(),
+            value.as_ref(),
+        ),
+        Setting::PresetEqualizerProfileSelect { select, value, .. } => (
+            std::iter::once(("Custom".to_owned(), None))
+                .chain(options(select))
+                .collect(),
+            value.as_ref(),
+        ),
+        Setting::ModifiableSelect { setting, value } if !setting.options.is_empty() => {
+            (options(setting), value.as_ref())
+        }
+        Setting::I32Range { setting, value } => {
+            let step = setting.step.max(1);
+            let span = i64::from(*setting.range.end()) - i64::from(*setting.range.start());
+            let count = i32::try_from(span / i64::from(step) + 1).ok()?;
+            if !(2..=12).contains(&count) {
+                return None;
+            }
+            let values: Vec<i32> = (0..count)
+                .map(|n| setting.range.start() + n * step)
+                .collect();
+            let selected = values
+                .iter()
+                .position(|candidate| candidate == value)
+                .unwrap_or(usize::MAX);
+            return Some((
+                values
+                    .into_iter()
+                    .map(|level| (level.to_string(), Value::I32(level)))
+                    .collect(),
+                selected,
+            ));
+        }
+        _ => return None,
+    };
+    if entries.len() < 2 && !matches!(setting, Setting::ModifiableSelect { .. }) {
+        return None;
+    }
+    let selected = entries
+        .iter()
+        .position(|(_, option)| option.as_ref() == current)
+        .unwrap_or(usize::MAX);
+    let value = |option: Option<Cow<'static, str>>| match setting {
+        Setting::Select { .. } | Setting::ModifiableSelect { .. } => {
+            Value::String(option.unwrap_or_default())
+        }
+        _ => Value::OptionalString(option),
+    };
+    Some((
+        entries
+            .into_iter()
+            .map(|(label, option)| (label, value(option)))
+            .collect(),
+        selected,
+    ))
+}
+
+fn menu_title(id: SettingId) -> String {
+    match id {
+        SettingId::AmbientSoundMode => "Sound mode".into(),
+        SettingId::PresetEqualizerProfile => "Equalizer".into(),
+        SettingId::CustomEqualizerProfile => "Custom equalizer".into(),
+        SettingId::NoiseCancelingMode => "Noise canceling mode".into(),
+        SettingId::ManualNoiseCanceling => "Noise canceling level".into(),
+        _ => id.translate(),
+    }
+}
+
+fn choice_menu(id: SettingId, choices: Vec<(String, Value)>, selected: usize) -> MenuItem<Tray> {
+    let current = choices
+        .get(selected)
+        .map_or_else(String::new, |(label, _)| format!(": {label}"));
+    let (labels, values): (Vec<_>, Vec<_>) = choices.into_iter().unzip();
+    SubMenu {
+        label: format!("{}{current}", menu_title(id)),
+        submenu: vec![
+            RadioGroup {
+                selected,
+                select: Box::new(move |tray: &mut Tray, index| {
+                    if index != selected
+                        && let Some(value) = values.get(index)
+                    {
+                        tray.set(id, value.clone());
                     }
-                    .into(),
-                ],
-                ..Default::default()
+                }),
+                options: labels
+                    .into_iter()
+                    .map(|label| RadioItem {
+                        label,
+                        ..Default::default()
+                    })
+                    .collect(),
             }
             .into(),
-        )
+        ],
+        ..Default::default()
     }
+    .into()
 }
 
 impl ksni::Tray for Tray {
@@ -157,9 +270,10 @@ impl ksni::Tray for Tray {
         if connected {
             items.push(info(Battery::from_state(&self.state).summary()));
         }
-        if let Some(ambient) = self.ambient_menu() {
+        let quick = self.quick_menus();
+        if !quick.is_empty() {
             items.push(MenuItem::Separator);
-            items.push(ambient);
+            items.extend(quick);
         }
         items.extend([
             MenuItem::Separator,
@@ -205,4 +319,184 @@ fn info(label: String) -> MenuItem<Tray> {
         ..Default::default()
     }
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::{Category, Connection};
+    use openscq30_lib::settings::{Equalizer, Range};
+
+    fn select(options: &[&'static str]) -> Select {
+        Select {
+            options: options
+                .iter()
+                .map(|option| Cow::Borrowed(*option))
+                .collect(),
+            localized_options: options.iter().map(|option| (*option).to_owned()).collect(),
+        }
+    }
+
+    fn tray(ambient: &'static str) -> Tray {
+        let equalizer = Equalizer {
+            band_hz: Cow::Borrowed(&[100, 1000]),
+            fraction_digits: 1,
+            min: -120,
+            max: 120,
+        };
+        let state = DaemonState {
+            connection: Connection::Connected,
+            categories: vec![
+                Category {
+                    id: CategoryId::SoundModes,
+                    settings: vec![
+                        (
+                            SettingId::AmbientSoundMode,
+                            Setting::Select {
+                                setting: select(&["NoiseCanceling", "Transparency", "Normal"]),
+                                value: ambient.into(),
+                            },
+                        ),
+                        (
+                            SettingId::NoiseCancelingMode,
+                            Setting::Select {
+                                setting: select(&["Manual", "Adaptive"]),
+                                value: "Manual".into(),
+                            },
+                        ),
+                        (
+                            SettingId::ManualNoiseCanceling,
+                            Setting::I32Range {
+                                setting: Range {
+                                    range: 1..=5,
+                                    step: 1,
+                                },
+                                value: 3,
+                            },
+                        ),
+                        (
+                            SettingId::AdaptiveNoiseCancelingSensitivityLevel,
+                            Setting::I32Range {
+                                setting: Range {
+                                    range: 0..=10,
+                                    step: 1,
+                                },
+                                value: 0,
+                            },
+                        ),
+                        (
+                            SettingId::WindNoiseSuppression,
+                            Setting::Toggle { value: true },
+                        ),
+                    ],
+                },
+                Category {
+                    id: CategoryId::Equalizer,
+                    settings: vec![
+                        (
+                            SettingId::PresetEqualizerProfile,
+                            Setting::PresetEqualizerProfileSelect {
+                                equalizer,
+                                select: select(&["Acoustic", "Classical"]),
+                                presets: vec![],
+                                value: None,
+                            },
+                        ),
+                        (
+                            SettingId::CustomEqualizerProfile,
+                            Setting::ModifiableSelect {
+                                setting: select(&[]),
+                                value: None,
+                            },
+                        ),
+                    ],
+                },
+            ],
+            ..DaemonState::default()
+        };
+        Tray {
+            state,
+            commands: mpsc::unbounded_channel().0,
+            events: mpsc::unbounded_channel().0,
+        }
+    }
+
+    fn labels(tray: &Tray) -> Vec<String> {
+        tray.quick_menus()
+            .into_iter()
+            .map(|item| match item {
+                MenuItem::SubMenu(menu) => menu.label,
+                _ => String::new(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn offers_the_active_noise_canceling_controls() {
+        assert_eq!(
+            labels(&tray("NoiseCanceling")),
+            [
+                "Sound mode: NoiseCanceling",
+                "Noise canceling mode: Manual",
+                "Noise canceling level: 3",
+                "Equalizer: Custom",
+            ]
+        );
+    }
+
+    #[test]
+    fn sends_the_same_values_as_the_window() {
+        let tray = tray("NoiseCanceling");
+        let choices_of = |id| choices(tray.state.setting(id).unwrap()).unwrap();
+        let (entries, selected) = choices_of(SettingId::PresetEqualizerProfile);
+        assert_eq!(selected, 0);
+        assert_eq!(entries[0], ("Custom".into(), Value::OptionalString(None)));
+        assert_eq!(
+            entries[1],
+            (
+                "Acoustic".into(),
+                Value::OptionalString(Some("Acoustic".into()))
+            )
+        );
+        let (entries, selected) = choices_of(SettingId::AmbientSoundMode);
+        assert_eq!(selected, 0);
+        assert_eq!(entries[1].1, Value::String("Transparency".into()));
+        let (entries, selected) = choices_of(SettingId::ManualNoiseCanceling);
+        assert_eq!((entries.len(), selected), (5, 2));
+        assert_eq!(entries[4].1, Value::I32(5));
+        let profiles = Setting::ModifiableSelect {
+            setting: select(&["Mine"]),
+            value: None,
+        };
+        assert_eq!(
+            choices(&profiles).unwrap(),
+            (
+                vec![("Mine".into(), Value::String("Mine".into()))],
+                usize::MAX
+            )
+        );
+        let huge = Setting::I32Range {
+            setting: Range {
+                range: i32::MIN..=i32::MAX,
+                step: 1,
+            },
+            value: 0,
+        };
+        assert!(choices(&huge).is_none());
+    }
+
+    #[test]
+    fn drops_noise_canceling_controls_in_transparency() {
+        assert_eq!(
+            labels(&tray("Transparency")),
+            ["Sound mode: Transparency", "Equalizer: Custom"]
+        );
+    }
+
+    #[test]
+    fn hides_everything_while_disconnected() {
+        let mut tray = tray("Normal");
+        tray.state.connection = Connection::Searching;
+        assert!(tray.quick_menus().is_empty());
+    }
 }

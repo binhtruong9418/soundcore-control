@@ -23,7 +23,8 @@ Soundcore R50i NC, battery in the top bar:
 ## Features
 
 - **Top bar battery**: `L70 R60` next to the tray icon, `⚡` while charging, `C80` for the case, `80%` for headphones.
-- **Tray menu**: battery summary, ambient sound mode switcher, reconnect, disconnect, open window, quit.
+- **Tray menu**: battery summary, quick switches for sound mode, noise canceling mode and level, equalizer preset and
+  custom profile (only the ones that apply right now), reconnect, disconnect, open window, quit.
 - **Notifications** when a device connects, with its battery levels.
 - **Always-on tray service**: detects the device as soon as it connects in Bluetooth settings, reconnects with
   backoff after drops or timeouts, and can be started at login.

@@ -13,6 +13,7 @@ Rust desktop app controlling Soundcore devices on Linux. Read README.md first.
   `widgets.rs` holds the shared components (label, caption, title, button, primary_button, segmented, input,
   dropdown, slider, toggle); use them instead of raw egui widgets so heights and styling stay consistent.
 - `src/control.rs` — CLI setting commands: id aliases, text → `Value`, next value for `cycle`, listing.
+- `src/visibility.rs` — which sound-mode controls apply to the active ambient/noise canceling mode (GUI and tray).
 - `src/state.rs` — `DaemonState`, serialized as JSON over D-Bus. `src/battery.rs` — battery parsing and labels.
 - `src/window.rs` — single window instance, respawning self (uses `$APPIMAGE` when packaged).
 - `vendor/ksni` — ksni 0.3.6 patched with `Tray::label()` → `XAyatanaLabel` + `XAyatanaNewLabel`. Do not format or
