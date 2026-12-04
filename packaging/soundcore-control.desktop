@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Soundcore Control
+Comment=Control Soundcore earbuds and see their battery in the top bar
+Exec=@EXEC@
+Icon=soundcore-control
+Terminal=false
+Categories=AudioVideo;Audio;Settings;
+Keywords=Soundcore;Bluetooth;Earbuds;Battery;ANC;Equalizer;
+StartupNotify=true
+StartupWMClass=soundcore-control

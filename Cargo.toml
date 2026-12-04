@@ -1,0 +1,40 @@
+[package]
+name = "soundcore-control"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Linux controller for Soundcore earbuds with battery levels in the top bar"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/binhtruong9418/soundcore-control"
+homepage = "https://github.com/binhtruong9418/soundcore-control"
+readme = "README.md"
+publish = false
+
+[dependencies]
+anyhow = "1"
+dirs = "6"
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+futures-util = "0.3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+ksni = "0.3.6"
+macaddr = "1"
+notify-rust = "4"
+openscq30-i18n = { git = "https://github.com/Oppzippy/OpenSCQ30.git", tag = "v2.13.0" }
+openscq30-lib = { git = "https://github.com/Oppzippy/OpenSCQ30.git", tag = "v2.13.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[dev-dependencies]
+strum = "0.28"
+
+[profile.release]
+lto = "thin"
+strip = true
+
+# ksni with Ayatana label support (XAyatanaLabel), used to show battery text next to the tray icon.
+[patch.crates-io]
+ksni = { path = "vendor/ksni" }

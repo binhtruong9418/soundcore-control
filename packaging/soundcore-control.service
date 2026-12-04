@@ -1,0 +1,14 @@
+[Unit]
+Description=Soundcore Control tray service
+PartOf=graphical-session.target
+After=graphical-session.target bluetooth.target
+
+[Service]
+ExecStart=@EXEC@ daemon
+Restart=on-failure
+RestartSec=5
+# Keep a settings window opened from the tray alive across service restarts.
+KillMode=process
+
+[Install]
+WantedBy=graphical-session.target

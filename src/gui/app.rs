@@ -1,0 +1,203 @@
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, RichText};
+
+use super::{
+    client::{Client, Request, Update},
+    devices::{self, ModelPicks},
+    header,
+    images::Photos,
+    pages::{self, Tab},
+    settings::Drafts,
+    theme::{self, BAD, MUTED, TEXT},
+};
+use crate::state::{Connection, DaemonState};
+
+const TOAST_DURATION: Duration = Duration::from_secs(5);
+
+pub struct App {
+    client: Client,
+    state: DaemonState,
+    service_running: bool,
+    tab: Tab,
+    drafts: Drafts,
+    picks: ModelPicks,
+    photos: Photos,
+    toast: Option<(String, Instant)>,
+}
+
+impl App {
+    pub fn new(context: &egui::Context, client: Client) -> Self {
+        theme::apply(context);
+        Self {
+            client,
+            state: DaemonState::default(),
+            service_running: true,
+            tab: Tab::Sound,
+            drafts: Drafts::default(),
+            picks: ModelPicks::default(),
+            photos: Photos::default(),
+            toast: None,
+        }
+    }
+
+    fn handle_updates(&mut self, context: &egui::Context) {
+        let updates: Vec<Update> = self.client.poll().collect();
+        for update in updates {
+            match update {
+                Update::State(state) => {
+                    if let Some(error) = &state.last_error
+                        && self.state.last_error.as_ref() != Some(error)
+                    {
+                        self.show_toast(error.clone());
+                    }
+                    if state.device.as_ref().map(|device| device.model)
+                        != self.state.device.as_ref().map(|device| device.model)
+                    {
+                        self.drafts = Drafts::default();
+                        self.tab = Tab::Sound;
+                    }
+                    self.state = state;
+                    self.service_running = true;
+                }
+                Update::ServiceRunning(running) => {
+                    self.service_running = running;
+                    if !running {
+                        self.state = DaemonState::default();
+                    }
+                }
+                Update::Error(message) => self.show_toast(message),
+                Update::Present => {
+                    context.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                    context.send_viewport_cmd(egui::ViewportCommand::Focus);
+                }
+            }
+        }
+    }
+
+    fn show_toast(&mut self, message: String) {
+        self.toast = Some((message, Instant::now()));
+    }
+
+    fn send(&self, request: Option<Request>) {
+        if let Some(request) = request {
+            self.client.send(request);
+        }
+    }
+
+    fn tab_bar(&mut self, ui: &mut egui::Ui, tabs: &[Tab]) -> Tab {
+        let active = if tabs.contains(&self.tab) {
+            self.tab
+        } else {
+            tabs[0]
+        };
+        ui.columns(tabs.len(), |columns| {
+            for (column, tab) in columns.iter_mut().zip(tabs) {
+                let button = egui::Button::selectable(active == *tab, tab.label())
+                    .wrap_mode(egui::TextWrapMode::Extend)
+                    .min_size(egui::vec2(column.available_width(), 32.0));
+                if column.add(button).clicked() {
+                    self.tab = *tab;
+                }
+            }
+        });
+        active
+    }
+
+    fn empty(&self, ui: &mut egui::Ui) {
+        let (title, body) = match self.state.connection {
+            Connection::Connecting => ("Connecting…", "Reading settings from the device."),
+            Connection::Failed { .. } => (
+                "Could not connect",
+                "The device is connected to Bluetooth but did not answer. Retrying automatically.",
+            ),
+            _ => (
+                "No Soundcore device connected",
+                "Turn on your earbuds or headphones and connect them in Bluetooth settings. \
+                 Controls appear here as soon as they are connected.",
+            ),
+        };
+        theme::card(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(12.0);
+                ui.label(RichText::new(title).size(18.0).color(TEXT));
+                ui.label(RichText::new(body).color(MUTED));
+                ui.add_space(12.0);
+            });
+        });
+    }
+
+    fn toast(&mut self, context: &egui::Context) {
+        let Some((message, shown)) = &self.toast else {
+            return;
+        };
+        let remaining = TOAST_DURATION.saturating_sub(shown.elapsed());
+        if remaining.is_zero() {
+            self.toast = None;
+            return;
+        }
+        context.request_repaint_after(remaining);
+        egui::TopBottomPanel::bottom("toast")
+            .frame(
+                egui::Frame::new()
+                    .fill(BAD.linear_multiply(0.25))
+                    .inner_margin(egui::Margin::same(10)),
+            )
+            .show(context, |ui| {
+                ui.label(RichText::new(message).color(TEXT));
+            });
+    }
+
+    fn content(&mut self, ui: &mut egui::Ui) {
+        let photo = self
+            .state
+            .device
+            .as_ref()
+            .and_then(|device| self.photos.get(ui.ctx(), device.model));
+        let request = header::show(ui, &self.state, self.service_running, photo);
+        self.send(request);
+        ui.add_space(8.0);
+        let request = devices::switcher(ui, &self.state);
+        self.send(request);
+
+        let tabs = pages::available(&self.state);
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                let request = devices::unrecognized(ui, &self.state, &mut self.picks);
+                self.send(request);
+                if tabs.is_empty() {
+                    if self
+                        .state
+                        .candidates
+                        .iter()
+                        .all(|candidate| candidate.model.is_some())
+                    {
+                        self.empty(ui);
+                    }
+                    return;
+                }
+                let tab = self.tab_bar(ui, &tabs);
+                ui.add_space(4.0);
+                let output = pages::show(ui, tab, &self.state, &mut self.drafts, &mut self.picks);
+                if !output.changes.is_empty() {
+                    self.client.send(Request::Set(output.changes));
+                }
+                self.send(output.request);
+            });
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
+        self.handle_updates(context);
+        self.toast(context);
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::BG)
+                    .inner_margin(egui::Margin::same(16)),
+            )
+            .show(context, |ui| self.content(ui));
+    }
+}

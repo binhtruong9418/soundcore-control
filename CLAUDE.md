@@ -1,0 +1,37 @@
+# CLAUDE.md
+
+Rust desktop app controlling Soundcore devices on Linux. Read README.md first.
+
+## Layout
+
+- `src/catalog.rs` — model ↔ Bluetooth name table. Must list every `openscq30_lib::DeviceModel` (test enforces).
+- `src/daemon/` — tray service: `manager.rs` (scan, detect, connect, reconnect, commands), `bluez.rs` (connected
+  devices over system D-Bus), `service.rs` (session D-Bus API), `tray.rs` (ksni), `notify.rs`.
+- `src/gui/` — egui client of the daemon: `client.rs` (D-Bus), `header.rs`, `pages/` (tabs, curated Sound page),
+  `settings.rs` (widget for every `Setting` variant), `devices.rs` (device switcher, model picker),
+  `images.rs` (bundled photos in `assets/devices/`, user override in `~/.config/soundcore-control/devices/`).
+- `src/state.rs` — `DaemonState`, serialized as JSON over D-Bus. `src/battery.rs` — battery parsing and labels.
+- `src/window.rs` — single window instance, respawning self (uses `$APPIMAGE` when packaged).
+- `vendor/ksni` — ksni 0.3.6 patched with `Tray::label()` → `XAyatanaLabel` + `XAyatanaNewLabel`. Do not format or
+  refactor it.
+
+## Rules
+
+- Keep comments minimal; explain only non-obvious invariants.
+- Never put real MAC addresses, serials or personal data in code, tests or docs. Screenshots of a real device must
+  not show the About tab or the dual connection device list.
+- openscq30-lib can panic on writes a model does not support; writes go through `manager::apply` (catch_unwind).
+- UI must stay generic: render from the categories/settings the device reports; curated views fall back to the
+  generic renderer.
+- The daemon is the only process talking to the device. The GUI never connects over RFCOMM.
+
+## Verify
+
+```bash
+cargo fmt --all -- --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --all-targets --locked
+cargo run -- daemon --demo A3954   # any model code from `cargo run -- models`
+cargo run
+```
+
+Visual checks: run a nested `gnome-shell --headless --wayland --virtual-monitor` inside `dbus-run-session` with
+`ubuntu-appindicators@ubuntu.com` enabled, then screenshot via `org.gnome.Shell.Screenshot`.

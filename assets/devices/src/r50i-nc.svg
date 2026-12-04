@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="460" viewBox="0 0 640 460">
+  <defs>
+    <radialGradient id="shell" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#4a4f57"/>
+      <stop offset="0.35" stop-color="#1c1f24"/>
+      <stop offset="1" stop-color="#050608"/>
+    </radialGradient>
+    <radialGradient id="tip" cx="0.4" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#6b7078"/>
+      <stop offset="0.6" stop-color="#2c2f34"/>
+      <stop offset="1" stop-color="#111316"/>
+    </radialGradient>
+    <linearGradient id="stem" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#050608"/>
+      <stop offset="0.28" stop-color="#2a2e34"/>
+      <stop offset="0.42" stop-color="#5a606a"/>
+      <stop offset="0.55" stop-color="#22262b"/>
+      <stop offset="1" stop-color="#040506"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#000" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="mesh" width="5" height="5" patternUnits="userSpaceOnUse">
+      <rect width="5" height="5" fill="#15171b"/>
+      <circle cx="2.5" cy="2.5" r="1.3" fill="#6d737c"/>
+    </pattern>
+    <g id="bud">
+      <ellipse cx="-78" cy="-6" rx="46" ry="56" fill="url(#tip)"/>
+      <ellipse cx="-96" cy="-10" rx="16" ry="26" fill="#0b0c0e" opacity="0.85"/>
+      <path d="M -52 -70 C -10 -112 70 -104 92 -46 C 110 4 84 62 34 72 C -14 82 -64 58 -72 10 C -78 -26 -70 -52 -52 -70 Z" fill="url(#shell)"/>
+      <path d="M -36 -66 C -6 -94 46 -92 70 -60 C 40 -76 -4 -76 -36 -48 Z" fill="url(#gloss)"/>
+      <rect x="8" y="-96" width="52" height="11" rx="5.5" fill="url(#mesh)" transform="rotate(10 34 -90)"/>
+      <path d="M -4 -4 C 10 -34 58 -34 70 -4 L 64 220 C 63 254 3 254 2 220 Z" fill="url(#stem)"/>
+      <path d="M -4 -4 C 10 -34 58 -34 70 -4 C 50 -16 14 -16 -4 -4 Z" fill="#000" opacity="0.35"/>
+      <path d="M 20 -12 L 28 -14 L 25 226 L 18 226 Z" fill="#ffffff" opacity="0.2"/>
+      
+    </g>
+  </defs>
+  <ellipse cx="320" cy="430" rx="250" ry="22" fill="url(#shadow)"/>
+  <use href="#bud" transform="translate(200 150) rotate(-7)"/>
+  <use href="#bud" transform="translate(440 150) scale(-1 1) rotate(-7)"/>
+</svg>

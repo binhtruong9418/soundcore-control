@@ -1,0 +1,135 @@
+mod sound;
+
+use eframe::egui::{self, RichText};
+use openscq30_i18n::Translate;
+use openscq30_lib::settings::{CategoryId, SettingId, Value};
+
+use super::{
+    client::Request,
+    devices::{self, ModelPicks},
+    settings::{self, Drafts},
+    theme::{self, ACCENT},
+};
+use crate::state::{Category, DaemonState};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    Sound,
+    Equalizer,
+    Controls,
+    Settings,
+    About,
+}
+
+impl Tab {
+    const ALL: [Self; 5] = [
+        Self::Sound,
+        Self::Equalizer,
+        Self::Controls,
+        Self::Settings,
+        Self::About,
+    ];
+
+    fn of(category: CategoryId) -> Self {
+        match category {
+            CategoryId::General | CategoryId::SoundModes => Self::Sound,
+            CategoryId::Equalizer | CategoryId::EqualizerImportExport => Self::Equalizer,
+            CategoryId::ButtonConfiguration => Self::Controls,
+            CategoryId::DeviceInformation => Self::About,
+            CategoryId::Miscellaneous
+            | CategoryId::LimitHighVolume
+            | CategoryId::DualConnections
+            | CategoryId::Case
+            | CategoryId::Lights
+            | CategoryId::Alarms => Self::Settings,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Sound => "Sound",
+            Self::Equalizer => "Equalizer",
+            Self::Controls => "Controls",
+            Self::Settings => "Settings",
+            Self::About => "About",
+        }
+    }
+}
+
+#[must_use]
+pub fn available(state: &DaemonState) -> Vec<Tab> {
+    Tab::ALL
+        .into_iter()
+        .filter(|tab| {
+            (*tab == Tab::About && state.device.is_some())
+                || state
+                    .categories
+                    .iter()
+                    .any(|category| Tab::of(category.id) == *tab)
+        })
+        .collect()
+}
+
+pub struct Output {
+    pub changes: Vec<(SettingId, Value)>,
+    pub request: Option<Request>,
+}
+
+pub fn show(
+    ui: &mut egui::Ui,
+    tab: Tab,
+    state: &DaemonState,
+    drafts: &mut Drafts,
+    picks: &mut ModelPicks,
+) -> Output {
+    let mut changes = Vec::new();
+    let categories = state
+        .categories
+        .iter()
+        .filter(|category| Tab::of(category.id) == tab);
+    ui.add_enabled_ui(state.is_connected(), |ui| {
+        for category in categories {
+            if category.id == CategoryId::EqualizerImportExport {
+                theme::card(ui, |ui| {
+                    egui::CollapsingHeader::new(title(category))
+                        .id_salt(category.id)
+                        .show(ui, |ui| changes.extend(generic(ui, drafts, category)));
+                });
+            } else {
+                theme::card(ui, |ui| {
+                    ui.label(title(category));
+                    ui.add_space(4.0);
+                    if category.id == CategoryId::SoundModes {
+                        changes.extend(sound::show(ui, drafts, &category.settings));
+                    } else {
+                        changes.extend(generic(ui, drafts, category));
+                    }
+                });
+            }
+            ui.add_space(8.0);
+        }
+    });
+    let request = if tab == Tab::About {
+        devices::model_override(ui, state, picks)
+    } else {
+        None
+    };
+    Output { changes, request }
+}
+
+fn title(category: &Category) -> RichText {
+    RichText::new(category.id.translate())
+        .size(16.0)
+        .color(ACCENT)
+        .strong()
+}
+
+fn generic(ui: &mut egui::Ui, drafts: &mut Drafts, category: &Category) -> Vec<(SettingId, Value)> {
+    category
+        .settings
+        .iter()
+        .filter_map(|(id, setting)| {
+            settings::setting(ui, drafts, *id, setting).map(|value| (*id, value))
+        })
+        .collect()
+}
