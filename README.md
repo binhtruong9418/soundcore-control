@@ -1,6 +1,7 @@
-<img src="packaging/soundcore-control.svg" alt="" width="96" align="right">
 
 # Soundcore Control
+<img src="packaging/soundcore-control.svg" alt="" width="96" align="right">
+
 
 Linux desktop controller for Soundcore earbuds, headphones and speakers. It shows the battery of each earbud
 (and the case, when the device reports it) next to the tray icon in the top bar, and gives you a full settings
