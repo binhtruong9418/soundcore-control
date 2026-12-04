@@ -39,7 +39,8 @@ Soundcore R50i NC, battery in the top bar:
     lights, … whatever the model supports.
   - About: firmware, serial numbers, and a model picker to correct detection.
   - Several Soundcore devices connected at once: switch between them from the window.
-- **CLI**: `status`, `models`, `autostart`, and a demo mode that simulates any supported model.
+- **CLI**: change any setting from the terminal or a keyboard shortcut (`set`, `cycle`, `get`, `settings`), plus
+  `status`, `models`, `autostart` and a demo mode that simulates any supported model.
 
 ## Supported devices
 
@@ -127,9 +128,34 @@ soundcore-control                    open the window
 soundcore-control daemon             run the tray service
 soundcore-control daemon --demo A3954  simulate a model (no Bluetooth needed)
 soundcore-control status [--json]    print connection and battery state
+soundcore-control settings [--json]  list the device's settings, values and accepted input
+soundcore-control get SETTING        print one setting
+soundcore-control set SETTING VALUE  change a setting
+soundcore-control cycle SETTING      switch a setting to its next option
 soundcore-control models             list supported models
 soundcore-control autostart on|off   XDG autostart for the tray service
 ```
+
+### Changing settings from the command line
+
+Settings and values come from the connected device; `soundcore-control settings` shows what it accepts. Ids work in
+any spelling (`touch-tone`, `TouchTone`), and these shortcuts are available:
+
+| Shortcut | Setting | Example |
+|---|---|---|
+| `ambient` | Ambient sound mode | `set ambient transparency`, `cycle ambient` |
+| `nc-mode` | Noise canceling mode | `set nc-mode adaptive` |
+| `nc-level` | Manual noise canceling level | `set nc-level 3`, `cycle nc-level` |
+| `eq` | Equalizer preset | `set eq "Soundcore Signature"`, `set eq custom` |
+| `profile` | Custom equalizer profile | `set profile "My profile"` |
+
+Toggles take `on`, `off` or `toggle`. The equalizer takes comma-separated gains in dB after switching to the custom
+preset (`set eq custom`, then `set volume-adjustments 2,1.5,0,0,0,0,1,2`). `cycle` steps through the options of a
+setting, wrapping around at the end; `cycle ambient` skips the sound modes the earbuds leave out of their button cycle.
+
+To switch modes with a key, open Settings → Keyboard → Keyboard Shortcuts → Custom Shortcuts, add one with the
+command `soundcore-control cycle ambient` (use the full path of the AppImage if it is not on `PATH`) and assign a key
+such as Super+N.
 
 `SOUNDCORE_CONTROL_MAC` picks the preferred device when several are connected. `RUST_LOG=soundcore_control=debug`
 enables debug logs.
