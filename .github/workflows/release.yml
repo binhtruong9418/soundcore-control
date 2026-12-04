@@ -9,11 +9,10 @@ permissions:
   contents: read
 
 env:
-  APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
-  APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+  CARGO_DEB_VERSION: 3.8.0
 
 jobs:
-  appimage:
+  deb:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -42,15 +41,11 @@ jobs:
       - name: Test
         run: cargo test --all-targets --locked
 
-      - name: Install appimagetool
-        run: |
-          curl -fsSL -o appimagetool "${APPIMAGETOOL_URL}"
-          echo "${APPIMAGETOOL_SHA256}  appimagetool" | sha256sum --check
-          sudo install -m755 appimagetool /usr/local/bin/appimagetool
-          rm appimagetool
+      - name: Install cargo-deb
+        run: cargo install cargo-deb --version "${CARGO_DEB_VERSION}" --locked
 
-      - name: Build AppImage
-        run: packaging/build-appimage.sh
+      - name: Build Debian package
+        run: cargo deb --locked
 
       - name: Write release notes
         run: |
@@ -65,5 +60,5 @@ jobs:
 
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          files: "*.AppImage"
+          files: target/debian/*.deb
           body_path: release-notes.md

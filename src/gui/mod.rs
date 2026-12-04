@@ -29,7 +29,6 @@ pub fn run() -> Result<()> {
         return Ok(());
     };
     runtime.block_on(client::ensure_daemon(&session.bus));
-    crate::desktop::integrate();
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

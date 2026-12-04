@@ -71,7 +71,6 @@ pub async fn run(options: Options) -> Result<()> {
         tokio::spawn(battery_log::run(state_rx.clone()));
     }
     tokio::spawn(notify::run(state_rx.clone()));
-    tokio::spawn(keep_autostart(config_rx.clone()));
     tokio::spawn(meeting::run(
         state_tx.clone(),
         config_rx,
@@ -103,16 +102,6 @@ pub async fn run(options: Options) -> Result<()> {
     }
     manager.abort();
     Ok(())
-}
-
-async fn keep_autostart(mut config: watch::Receiver<config::Config>) {
-    loop {
-        let enable = config.borrow_and_update().start_at_login;
-        let _ = tokio::task::spawn_blocking(move || crate::autostart::sync(enable)).await;
-        if config.changed().await.is_err() {
-            return;
-        }
-    }
 }
 
 async fn emit_state_changes(bus: zbus::Connection, mut state: watch::Receiver<DaemonState>) {

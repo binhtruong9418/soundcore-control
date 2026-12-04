@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Soundcore Control tray
+Comment=Battery levels in the top bar and quick controls for Soundcore earbuds
+Exec=/usr/bin/soundcore-control daemon
+Icon=soundcore-control
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

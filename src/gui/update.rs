@@ -1,6 +1,5 @@
 use std::{
     os::unix::process::CommandExt,
-    path::PathBuf,
     process::{Command, Stdio},
     sync::{Arc, Mutex, PoisonError},
     thread,
@@ -13,7 +12,11 @@ use super::{
     theme::{self, ACCENT, WARN},
     widgets,
 };
-use crate::update::{self, Release};
+use crate::{
+    autostart,
+    update::{self, Release},
+    window,
+};
 
 #[derive(Default)]
 enum Status {
@@ -30,16 +33,25 @@ enum Status {
     Failed(String),
 }
 
-/// The version card: checks GitHub for a newer release and installs it over the AppImage.
-#[derive(Default)]
+/// The version card: checks GitHub for a newer release and installs its package.
 pub struct Updater {
     status: Arc<Mutex<Status>>,
+    /// `None` when not installed from the package.
+    start_at_login: Option<bool>,
+}
+
+impl Default for Updater {
+    fn default() -> Self {
+        Self {
+            status: Arc::default(),
+            start_at_login: autostart::available().then(autostart::enabled),
+        }
+    }
 }
 
 impl Updater {
-    /// Shows the card, with the login toggle when given; returns `true` when the user asked to
-    /// restart into the new version.
-    pub fn show(&self, ui: &mut egui::Ui, start_at_login: Option<&mut bool>) -> bool {
+    /// Shows the card; returns `true` when the user asked to restart into the new version.
+    pub fn show(&mut self, ui: &mut egui::Ui) -> bool {
         let mut restart = false;
         let mut install = None;
         let mut next = None;
@@ -60,8 +72,15 @@ impl Updater {
                     self.check(ui.ctx());
                 }
             });
-            if let Some(on) = start_at_login {
-                settings::row(ui, "Start at login", |ui| ui.add(widgets::toggle(on)));
+            if let Some(on) = &mut self.start_at_login {
+                let changed =
+                    settings::row(ui, "Start at login", |ui| ui.add(widgets::toggle(on))).changed();
+                if changed && let Err(error) = autostart::set(*on) {
+                    *on = !*on;
+                    next = Some(Status::Failed(format!(
+                        "Could not change start at login: {error}"
+                    )));
+                }
                 ui.add(widgets::caption(
                     "Keeps the battery in the top bar and call switching working after you log in.",
                 ));
@@ -82,21 +101,19 @@ impl Updater {
                     )));
                     ui.hyperlink_to("What's new", &release.html_url);
                     ui.add_space(6.0);
-                    match (update::running_appimage(), release.appimage()) {
-                        (Some(target), Some(_)) => {
-                            if ui.add(widgets::primary_button("Update")).clicked() {
-                                install = Some((release.clone(), target));
-                            }
+                    if update::can_install() && release.package().is_some() {
+                        if ui.add(widgets::primary_button("Update")).clicked() {
+                            install = Some(release.clone());
                         }
-                        _ => {
-                            ui.add(widgets::caption(
-                                "Download it from the release page and replace this copy.",
-                            ));
-                        }
+                        ui.add(widgets::caption("Installing asks for your password."));
+                    } else {
+                        ui.add(widgets::caption(
+                            "Download the .deb from the release page and install it.",
+                        ));
                     }
                 }
                 Status::Downloading { release, done } => {
-                    let total = release.appimage().map_or(1, |asset| asset.size.max(1));
+                    let total = release.package().map_or(1, |asset| asset.size.max(1));
                     ui.add(widgets::caption(format!(
                         "Downloading version {}…",
                         release.version()
@@ -127,12 +144,12 @@ impl Updater {
             if let Some(next) = next {
                 *status = next;
             }
-            if let Some((release, target)) = install {
+            if let Some(release) = install {
                 *status = Status::Downloading {
                     release: release.clone(),
                     done: 0,
                 };
-                self.install(ui.ctx(), release, target);
+                self.install(ui.ctx(), release);
             }
         });
         restart
@@ -151,17 +168,17 @@ impl Updater {
         });
     }
 
-    fn install(&self, context: &egui::Context, release: Release, target: PathBuf) {
+    fn install(&self, context: &egui::Context, release: Release) {
         let (status, context) = (Arc::clone(&self.status), context.clone());
         thread::spawn(move || {
-            let result = release.appimage().map_or_else(
+            let result = release.package().map_or_else(
                 || {
                     Err(anyhow::anyhow!(
-                        "this release has no AppImage for this computer"
+                        "this release has no package for this computer"
                     ))
                 },
                 |asset| {
-                    update::install(asset, &target, |done| {
+                    update::install(asset, |done| {
                         if let Status::Downloading { done: shown, .. } =
                             &mut *status.lock().unwrap_or_else(PoisonError::into_inner)
                         {
@@ -180,18 +197,17 @@ impl Updater {
     }
 }
 
-/// Starts the updated AppImage as soon as this window has closed (at most 10 s from now), so the new
+/// Starts the updated program as soon as this window has closed (at most 10 s from now), so the new
 /// window can take over the single-instance name.
 fn relaunch() -> std::io::Result<()> {
-    let appimage = update::running_appimage()
-        .ok_or_else(|| std::io::Error::other("the AppImage file is gone"))?;
+    let program = window::executable()?;
     Command::new("sh")
         .arg("-c")
         .arg(
             "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; \
              exec \"$0\"",
         )
-        .arg(appimage)
+        .arg(program)
         .arg(std::process::id().to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::null())

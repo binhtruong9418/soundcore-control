@@ -28,7 +28,7 @@ install_app() {
 	install -Dm755 target/release/soundcore-control "$binary_path"
 	install -Dm644 packaging/soundcore-control.svg "$icon_path"
 	mkdir -p "$(dirname "$desktop_path")"
-	sed "s|@EXEC@|$binary_path|g" packaging/soundcore-control.desktop >"$desktop_path"
+	sed "s|^Exec=soundcore-control$|Exec=$binary_path|" packaging/soundcore-control.desktop >"$desktop_path"
 	chmod 644 "$desktop_path"
 	refresh_caches
 

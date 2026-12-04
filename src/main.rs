@@ -6,12 +6,11 @@ use openscq30_lib::{DeviceModel, settings::SettingId};
 use soundcore_control::{
     autostart,
     battery::Battery,
-    catalog, config, control,
+    catalog, control,
     daemon::{self, Backend},
     gui,
     ipc::DaemonProxy,
     state::DaemonState,
-    window,
 };
 use tracing_subscriber::EnvFilter;
 
@@ -29,7 +28,7 @@ Commands:
   set SETTING VALUE Change a setting, e.g. `set ambient transparency`, `set eq acoustic`
   cycle SETTING     Switch a setting to its next option, e.g. `cycle ambient`
   models            List supported models
-  autostart on|off  Start the tray service at login (XDG autostart)
+  autostart on|off  Start the tray service at login (.deb install)
   help, --help      Show this help
   --version         Show the version
 
@@ -119,35 +118,14 @@ fn run(args: Vec<String>) -> Result<()> {
     }
 }
 
-/// Saves the setting (through the tray service when it runs, so it keeps the entry up to date) and
-/// writes the entry for this executable right away.
 fn autostart(enable: bool) -> Result<()> {
-    let path = autostart::path().context("no XDG config directory")?;
-    let exe = window::executable().context("could not locate own executable")?;
-    if enable && std::env::var_os("APPDIR").is_some_and(|appdir| exe.starts_with(appdir)) {
-        bail!("the AppImage file was moved or deleted; run `autostart on` from the AppImage again");
+    if !autostart::available() {
+        bail!(
+            "start at login comes with the .deb package; source installs use the systemd service from install.sh"
+        );
     }
-    let saved = tokio_runtime()?.block_on(async {
-        let (proxy, state) = daemon().await.ok()?;
-        let mut config = state.automation.config;
-        config.start_at_login = enable;
-        let json = serde_json::to_string(&config).ok()?;
-        proxy.set_config(&json).await.ok()
-    });
-    if saved.is_none()
-        && let Some(config_path) = config::path()
-    {
-        let mut config = config::load(&config_path);
-        config.start_at_login = enable;
-        config::save(&config_path, &config).context("could not save the setting")?;
-    }
-    autostart::apply(&path, enable, &exe)
-        .with_context(|| format!("could not update {}", path.display()))?;
-    if enable {
-        println!("Created {}", path.display());
-    } else {
-        println!("Removed {}", path.display());
-    }
+    autostart::set(enable).context("could not change start at login")?;
+    println!("Start at login {}", if enable { "on" } else { "off" });
     Ok(())
 }
 

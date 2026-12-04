@@ -111,22 +111,20 @@ openscq30's simulated devices in the test suite; please open an issue if yours m
 
 ## Install
 
-### AppImage
+### Debian / Ubuntu package
 
-Download `Soundcore-Control-x86_64.AppImage` from the
+Download `soundcore-control_<version>-1_amd64.deb` from the
 [releases](https://github.com/binhtruong9418/soundcore-control/releases), then:
 
 ```bash
-chmod +x Soundcore-Control-x86_64.AppImage
-./Soundcore-Control-x86_64.AppImage                 # open the window (starts the tray service)
+sudo apt install ./soundcore-control_*_amd64.deb
 ```
 
-The first run adds a launcher with the app's logo to your applications menu
-(`~/.local/share/applications/soundcore-control.desktop`) and starts the tray service at login. Turn that off in
-About → **Start at login** (or `autostart off`); the login entry follows the AppImage if you move it.
+Open **Soundcore Control** from the applications menu. The tray service starts at every login; turn that off in
+About → **Start at login** (or `soundcore-control autostart off`). Remove with `sudo apt remove soundcore-control`.
 
-To update, open About → **Check for updates** → **Update**, then **Restart**. The new version is downloaded from
-GitHub, checked against its published SHA-256 and written over the same file, so autostart keeps working.
+To update, open About → **Check for updates** → **Update** (asks for your password), then **Restart**. The package
+is downloaded from GitHub and checked against its published SHA-256 before apt installs it.
 
 ### From source
 
@@ -154,7 +152,7 @@ soundcore-control get SETTING        print one setting
 soundcore-control set SETTING VALUE  change a setting
 soundcore-control cycle SETTING      switch a setting to its next option
 soundcore-control models             list supported models
-soundcore-control autostart on|off   XDG autostart for the tray service
+soundcore-control autostart on|off   start the tray service at login (.deb install)
 ```
 
 ### Changing settings from the command line
@@ -175,7 +173,7 @@ preset (`set eq custom`, then `set volume-adjustments 2,1.5,0,0,0,0,1,2`). `cycl
 setting, wrapping around at the end; `cycle ambient` skips the sound modes the earbuds leave out of their button cycle.
 
 To switch modes with a key, open Settings → Keyboard → Keyboard Shortcuts → Custom Shortcuts, add one with the
-command `soundcore-control cycle ambient` (use the full path of the AppImage if it is not on `PATH`) and assign a key
+command `soundcore-control cycle ambient` and assign a key
 such as Super+N.
 
 `SOUNDCORE_CONTROL_MAC` picks the preferred device when several are connected. `RUST_LOG=soundcore_control=debug`
@@ -212,7 +210,7 @@ cargo run -- daemon --demo A3959 & cargo run
 Adding a model after bumping openscq30-lib: add it to `src/catalog.rs`. The `covers_every_supported_model` test
 fails until every `DeviceModel` is listed, and `connects_to_every_catalog_model` connects to each simulated device.
 
-Releases: bump `version` in `Cargo.toml`, then push a tag `vX.Y.Z`; the workflow tests, builds the AppImage and
+Releases: bump `version` in `Cargo.toml`, then push a tag `vX.Y.Z`; the workflow tests, builds the `.deb` with `cargo deb` and
 publishes the release.
 
 ## Credits

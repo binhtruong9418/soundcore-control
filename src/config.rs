@@ -6,21 +6,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Config {
     pub meeting: Meeting,
-    /// Start the tray service at login (AppImage installs).
-    pub start_at_login: bool,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            meeting: Meeting::default(),
-            start_at_login: true,
-        }
-    }
 }
 
 /// Switch the ambient sound mode while an app records from a microphone.
@@ -95,13 +84,11 @@ mod tests {
                 enabled: true,
                 mode: "Transparency".into(),
             },
-            start_at_login: false,
         };
         save(&path, &config).unwrap();
         assert_eq!(load(&path), config);
         fs::write(&path, r#"{"meeting":{"enabled":true}}"#).unwrap();
         assert_eq!(load(&path).meeting.mode, "NoiseCanceling");
-        assert!(load(&path).start_at_login);
         fs::write(&path, "not json").unwrap();
         assert_eq!(load(&path), Config::default());
         fs::remove_dir_all(&directory).unwrap();

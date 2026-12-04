@@ -1,10 +1,11 @@
-//! Finds a newer release on GitHub and replaces the running AppImage with it.
+//! Finds a newer release on GitHub and installs its Debian package.
 
 use std::{
-    fs,
+    fs::{self, DirBuilder},
     io::{Read, Write},
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
-    path::{Path, PathBuf},
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
+    path::Path,
+    process::Command,
     time::Duration,
 };
 
@@ -45,13 +46,21 @@ impl Release {
         newer(self.version(), CURRENT)
     }
 
-    /// The AppImage built for this machine.
+    /// The Debian package built for this machine.
     #[must_use]
-    pub fn appimage(&self) -> Option<&Asset> {
-        let suffix = format!("-{}.AppImage", std::env::consts::ARCH);
+    pub fn package(&self) -> Option<&Asset> {
+        let suffix = format!("_{}.deb", deb_architecture());
         self.assets
             .iter()
             .find(|asset| asset.name.ends_with(&suffix))
+    }
+}
+
+fn deb_architecture() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" => "amd64",
+        "aarch64" => "arm64",
+        other => other,
     }
 }
 
@@ -101,54 +110,78 @@ pub fn latest() -> Result<Release> {
     serde_json::from_str(&body).context("unexpected answer from GitHub")
 }
 
-/// The AppImage file this process runs from, when it can be replaced.
+const INSTALLED: &str = "/usr/bin/soundcore-control";
+
 #[must_use]
-pub fn running_appimage() -> Option<PathBuf> {
-    crate::window::appimage().filter(|path| path.is_file())
+pub fn can_install() -> bool {
+    crate::window::executable().is_ok_and(|exe| exe == Path::new(INSTALLED))
+        && Path::new("/usr/bin/pkexec").is_file()
 }
 
-/// Downloads `asset` and puts it in place of `target`, reporting downloaded bytes to `progress`.
-/// The running program keeps working: it uses the old file until it restarts.
-pub fn install(asset: &Asset, target: &Path, progress: impl FnMut(u64)) -> Result<()> {
+/// Downloads the package into a private folder, checks its SHA-256 and installs it with `pkexec apt-get`.
+pub fn install(asset: &Asset, progress: impl FnMut(u64)) -> Result<()> {
     let expected = asset
         .digest
         .as_deref()
         .and_then(|digest| digest.strip_prefix("sha256:"))
         .context("the release does not publish a checksum")?;
-    let mut response = agent()
-        .get(&asset.browser_download_url)
-        .call()
-        .map_err(describe)?;
-    replace(
-        response.body_mut().as_reader(),
-        target,
-        asset.size,
-        expected,
-        progress,
-    )
+    if !asset
+        .name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "._-+~".contains(c))
+    {
+        bail!("unexpected package name {}", asset.name);
+    }
+    let directory =
+        std::env::temp_dir().join(format!("soundcore-control-update-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&directory);
+    DirBuilder::new()
+        .mode(0o700)
+        .create(&directory)
+        .context("could not create a download folder")?;
+    let package = directory.join(&asset.name);
+    let result = (|| {
+        let mut response = agent()
+            .get(&asset.browser_download_url)
+            .call()
+            .map_err(describe)?;
+        download(
+            response.body_mut().as_reader(),
+            &package,
+            asset.size,
+            expected,
+            progress,
+        )?;
+        let status = Command::new("pkexec")
+            .args(["apt-get", "install", "--yes"])
+            .arg(&package)
+            .status()
+            .context("could not start pkexec")?;
+        match status.code() {
+            Some(0) => Ok(()),
+            Some(126 | 127) => bail!("the installation was cancelled"),
+            _ => bail!("apt could not install the package"),
+        }
+    })();
+    let _ = fs::remove_dir_all(&directory);
+    result
 }
 
-/// Writes `source` next to `target` and renames it over `target` once its size and SHA-256 match,
-/// so `target` is never left half written.
-fn replace(
+fn download(
     source: impl Read,
-    target: &Path,
+    path: &Path,
     size: u64,
     sha256: &str,
     mut progress: impl FnMut(u64),
 ) -> Result<()> {
-    let directory = target.parent().context("the AppImage has no folder")?;
-    let name = target.file_name().context("the AppImage has no name")?;
-    let partial = directory.join(format!(".{}.part", name.to_string_lossy()));
-    let _ = fs::remove_file(&partial);
     let mut source = source.take(size + 1);
     let result = (|| {
         let mut file = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
-            .mode(0o700)
-            .open(&partial)
-            .with_context(|| format!("could not write to {}", directory.display()))?;
+            .mode(0o644)
+            .open(path)
+            .with_context(|| format!("could not write {}", path.display()))?;
         let mut hasher = Sha256::new();
         let mut buffer = vec![0; 64 * 1024];
         let mut written = 0;
@@ -173,12 +206,10 @@ fn replace(
         if written != size || !actual.eq_ignore_ascii_case(sha256) {
             bail!("the download does not match the published checksum");
         }
-        fs::set_permissions(&partial, fs::Permissions::from_mode(0o755))?;
-        fs::rename(&partial, target)
-            .with_context(|| format!("could not replace {}", target.display()))
+        Ok(())
     })();
     if result.is_err() {
-        let _ = fs::remove_file(&partial);
+        let _ = fs::remove_file(path);
     }
     result
 }
@@ -202,53 +233,35 @@ mod tests {
         let release: Release = serde_json::from_str(
             r#"{"tag_name":"v9.0.0","html_url":"https://example.invalid/r","assets":[
                 {"name":"notes.txt","size":1,"browser_download_url":"u1","digest":null},
-                {"name":"Soundcore-Control-v9.0.0-x86_64.AppImage","size":2,
+                {"name":"soundcore-control_9.0.0-1_amd64.deb","size":2,
                  "browser_download_url":"u2","digest":"sha256:ab"}],"body":"ignored"}"#,
         )
         .unwrap();
         assert_eq!(release.version(), "9.0.0");
         assert!(release.is_newer());
         if std::env::consts::ARCH == "x86_64" {
-            assert_eq!(release.appimage().unwrap().browser_download_url, "u2");
+            assert_eq!(release.package().unwrap().browser_download_url, "u2");
         }
     }
 
     #[test]
-    #[ignore = "downloads the latest release from GitHub"]
-    fn installs_the_latest_release() {
-        let release = latest().unwrap();
-        let asset = release.appimage().unwrap();
-        let directory =
-            std::env::temp_dir().join(format!("soundcore-latest-{}", std::process::id()));
-        fs::create_dir_all(&directory).unwrap();
-        let target = directory.join("Soundcore-Control-x86_64.AppImage");
-        fs::write(&target, "old").unwrap();
-        install(asset, &target, |_| {}).unwrap();
-        assert_eq!(fs::metadata(&target).unwrap().len(), asset.size);
-        fs::remove_dir_all(&directory).unwrap();
-    }
-
-    #[test]
-    fn replaces_only_a_verified_download() {
+    fn keeps_only_a_verified_download() {
         let directory =
             std::env::temp_dir().join(format!("soundcore-update-{}", std::process::id()));
         let _ = fs::remove_dir_all(&directory);
         fs::create_dir_all(&directory).unwrap();
-        let target = directory.join("App.AppImage");
-        fs::write(&target, "old").unwrap();
+        let path = directory.join("app.deb");
         let sha256 = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-        let error = replace(&b"hellx"[..], &target, 5, sha256, |_| {}).unwrap_err();
+        let error = download(&b"hellx"[..], &path, 5, sha256, |_| {}).unwrap_err();
         assert!(error.to_string().contains("checksum"));
-        assert_eq!(fs::read_to_string(&target).unwrap(), "old");
-        assert!(!directory.join(".App.AppImage.part").exists());
+        assert!(!path.exists());
+        assert!(download(&b"hello!"[..], &path, 5, sha256, |_| {}).is_err());
 
         let mut seen = 0;
-        replace(&b"hello"[..], &target, 5, sha256, |bytes| seen = bytes).unwrap();
+        download(&b"hello"[..], &path, 5, sha256, |bytes| seen = bytes).unwrap();
         assert_eq!(seen, 5);
-        assert_eq!(fs::read_to_string(&target).unwrap(), "hello");
-        let mode = fs::metadata(&target).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o755);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "hello");
         fs::remove_dir_all(&directory).unwrap();
     }
 }
