@@ -1,6 +1,6 @@
 use ksni::{
     MenuItem, TrayMethods,
-    menu::{RadioGroup, RadioItem, StandardItem, SubMenu},
+    menu::{CheckmarkItem, RadioGroup, RadioItem, StandardItem, SubMenu},
 };
 use std::borrow::Cow;
 
@@ -9,7 +9,7 @@ use openscq30_lib::settings::{CategoryId, Select, Setting, SettingId, Value};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use super::{Event, manager::Command};
-use crate::{battery::Battery, state::DaemonState, visibility};
+use crate::{battery::Battery, state::DaemonState, translation, visibility};
 
 const ICON: &str = "audio-headphones-symbolic";
 
@@ -17,17 +17,20 @@ struct Tray {
     state: DaemonState,
     commands: mpsc::UnboundedSender<Command>,
     events: mpsc::UnboundedSender<Event>,
+    translating: watch::Sender<bool>,
 }
 
 pub async fn run(
     mut state: watch::Receiver<DaemonState>,
     commands: mpsc::UnboundedSender<Command>,
     events: mpsc::UnboundedSender<Event>,
+    translating: watch::Sender<bool>,
 ) {
     let tray = Tray {
         state: state.borrow().clone(),
         commands,
         events,
+        translating,
     };
     let handle = match tray.assume_sni_available(true).spawn().await {
         Ok(handle) => handle,
@@ -277,6 +280,8 @@ impl ksni::Tray for Tray {
         }
         items.extend([
             MenuItem::Separator,
+            self.translation_item(),
+            MenuItem::Separator,
             action("Reconnect", self.state.device.is_some(), |tray| {
                 let _ = tray.commands.send(Command::Reconnect);
             }),
@@ -293,6 +298,21 @@ impl ksni::Tray for Tray {
 }
 
 impl Tray {
+    fn translation_item(&self) -> MenuItem<Self> {
+        let language =
+            translation::language_name(&self.state.automation.config.translation.language);
+        CheckmarkItem {
+            label: format!("Translate into {language}"),
+            checked: self.state.translation.active,
+            activate: Box::new(|tray: &mut Self| {
+                let on = !tray.state.translation.active;
+                tray.translating.send_replace(on);
+            }),
+            ..Default::default()
+        }
+        .into()
+    }
+
     fn menu_status(&self) -> String {
         if self.state.is_connected() {
             Battery::from_state(&self.state).summary()
@@ -418,6 +438,7 @@ mod tests {
             state,
             commands: mpsc::unbounded_channel().0,
             events: mpsc::unbounded_channel().0,
+            translating: watch::channel(false).0,
         }
     }
 

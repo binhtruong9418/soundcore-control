@@ -13,6 +13,7 @@ pub struct DaemonInterface {
     pub commands: mpsc::UnboundedSender<Command>,
     pub events: mpsc::UnboundedSender<Event>,
     pub config: watch::Sender<Config>,
+    pub translating: watch::Sender<bool>,
 }
 
 #[zbus::interface(name = "io.github.binhtruong9418.SoundcoreControl1")]
@@ -43,6 +44,10 @@ impl DaemonInterface {
             changed
         });
         Ok(())
+    }
+
+    fn set_translating(&self, on: bool) {
+        self.translating.send_replace(on);
     }
 
     fn reconnect(&self) {

@@ -18,6 +18,7 @@ use crate::{
 pub enum Request {
     Set(SettingChanges),
     SetConfig(Config),
+    SetTranslating(bool),
     Reconnect,
     Disconnect,
     SelectDevice(String),
@@ -28,7 +29,7 @@ pub enum Request {
 }
 
 pub enum Update {
-    State(DaemonState),
+    State(Box<DaemonState>),
     ServiceRunning(bool),
     Error(String),
     Present,
@@ -158,6 +159,7 @@ async fn forward_requests(
                     continue;
                 }
             },
+            Request::SetTranslating(on) => proxy.set_translating(on).await,
             Request::Reconnect => proxy.reconnect().await,
             Request::Disconnect => proxy.disconnect().await,
             Request::SelectDevice(mac) => proxy.select_device(&mac).await,
@@ -191,7 +193,7 @@ async fn follow_daemon(proxy: DaemonProxy<'static>, sink: Sink) {
                 if let Ok(args) = signal.args()
                     && let Ok(state) = serde_json::from_str(args.state())
                 {
-                    sink.send(Update::State(state));
+                    sink.send(Update::State(Box::new(state)));
                 }
             }
             Some(owner) = owners.next() => {
@@ -211,7 +213,7 @@ async fn refresh(proxy: &DaemonProxy<'static>, sink: &Sink) {
         Ok(json) => {
             sink.send(Update::ServiceRunning(true));
             if let Ok(state) = serde_json::from_str(&json) {
-                sink.send(Update::State(state));
+                sink.send(Update::State(Box::new(state)));
             }
         }
         Err(_) => sink.send(Update::ServiceRunning(false)),

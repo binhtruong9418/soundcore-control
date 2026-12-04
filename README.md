@@ -34,6 +34,11 @@ Soundcore R50i NC, battery in the top bar:
   the earbuds switch to noise canceling (or the mode you pick) and switch back afterwards. Recording the sound you are
   playing, as screen recorders do, does not count. Needs PipeWire (`pw-dump`). Tools that keep the microphone open
   all the time, such as noise suppression filters, make every moment look like a call.
+- **Live translation** (Settings → Live translation, or the tray): speech from apps playing on the computer, such
+  as a YouTube video or a call, is translated by Google's Gemini Live Translate and read in your ear in Vietnamese or
+  another language, while the original plays quieter (0–40 %). Needs a Gemini API key; the free key from
+  [AI Studio](https://aistudio.google.com/apikey) works, but Google may then use the audio to improve its products.
+  The key stays in `~/.config/soundcore-control/gemini-api-key`. Translation lags the speaker by a second or two.
 - **Battery care**: a notification when an earbud drops to 20 % and again at 10 % (not while a bud rests in the
   case), a 24-hour battery chart and an estimate of the time left in the About tab. Readings stay on your computer
   (`~/.local/share/soundcore-control/battery.jsonl`, last 7 days).
@@ -152,6 +157,7 @@ soundcore-control get SETTING        print one setting
 soundcore-control set SETTING VALUE  change a setting
 soundcore-control cycle SETTING      switch a setting to its next option
 soundcore-control models             list supported models
+soundcore-control translate on|off|toggle  live translation of the computer's audio
 soundcore-control autostart on|off   start the tray service at login (.deb install)
 ```
 

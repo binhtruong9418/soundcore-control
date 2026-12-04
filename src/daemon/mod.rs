@@ -4,6 +4,7 @@ mod manager;
 mod meeting;
 mod notify;
 mod service;
+mod translate;
 mod tray;
 
 use anyhow::{Context, Result};
@@ -43,11 +44,13 @@ pub async fn run(options: Options) -> Result<()> {
     state_tx.send_modify(|state| state.automation.config = initial.clone());
     let (config_tx, config_rx) = watch::channel(initial);
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
+    let (translating, _) = watch::channel(false);
     let interface = DaemonInterface {
         state: state_rx.clone(),
         commands: command_tx.clone(),
         events: event_tx.clone(),
         config: config_tx,
+        translating: translating.clone(),
     };
     let bus = match zbus::connection::Builder::session()?
         .name(BUS_NAME)?
@@ -71,12 +74,17 @@ pub async fn run(options: Options) -> Result<()> {
         tokio::spawn(battery_log::run(state_rx.clone()));
     }
     tokio::spawn(notify::run(state_rx.clone()));
+    tokio::spawn(translate::run(
+        translating.clone(),
+        config_rx.clone(),
+        state_tx.clone(),
+    ));
     tokio::spawn(meeting::run(
         state_tx.clone(),
         config_rx,
         command_tx.clone(),
     ));
-    tokio::spawn(tray::run(state_rx, command_tx, event_tx));
+    tokio::spawn(tray::run(state_rx, command_tx, event_tx, translating));
     let manager = tokio::spawn(
         Manager::new(
             session,

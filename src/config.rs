@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default, rename_all = "camelCase")]
 pub struct Config {
     pub meeting: Meeting,
+    pub translation: Translation,
 }
 
 /// Switch the ambient sound mode while an app records from a microphone.
@@ -25,6 +26,24 @@ impl Default for Meeting {
         Self {
             enabled: false,
             mode: "NoiseCanceling".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Translation {
+    /// BCP-47 code.
+    pub language: String,
+    /// Percent.
+    pub original_volume: u8,
+}
+
+impl Default for Translation {
+    fn default() -> Self {
+        Self {
+            language: "vi".into(),
+            original_volume: 20,
         }
     }
 }
@@ -84,11 +103,16 @@ mod tests {
                 enabled: true,
                 mode: "Transparency".into(),
             },
+            translation: Translation {
+                language: "ja".into(),
+                original_volume: 0,
+            },
         };
         save(&path, &config).unwrap();
         assert_eq!(load(&path), config);
         fs::write(&path, r#"{"meeting":{"enabled":true}}"#).unwrap();
         assert_eq!(load(&path).meeting.mode, "NoiseCanceling");
+        assert_eq!(load(&path).translation, Translation::default());
         fs::write(&path, "not json").unwrap();
         assert_eq!(load(&path), Config::default());
         fs::remove_dir_all(&directory).unwrap();

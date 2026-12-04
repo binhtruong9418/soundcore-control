@@ -18,6 +18,12 @@ Rust desktop app controlling Soundcore devices on Linux. Read README.md first.
 - `src/config.rs` — user settings in `~/.config/soundcore-control/config.json`, owned by the daemon (`SetConfig`),
   published in `DaemonState.automation`. `daemon/meeting.rs` watches `pw-dump --monitor` for microphone recordings and
   switches the ambient mode during calls; `manager::publish` keeps `automation` intact.
+- `src/daemon/translate/` — live translation: `audio.rs` routes apps through a `pw-loopback` virtual sink (default
+  while translating, restored on drop), captures its monitor and plays the translation on the real output;
+  `gemini.rs` is the Gemini Live Translate WebSocket (`gemini-4-live-translate`). Connects before rerouting audio.
+  Key in `~/.config/soundcore-control/gemini-api-key` (`src/translation.rs`), never in D-Bus state. On/off is the
+  `SetTranslating` D-Bus call; status in `DaemonState.translation`. Live test:
+  `GEMINI_TEST_KEY=… GEMINI_TEST_AUDIO=… cargo test translates_speech -- --ignored`.
 - `src/visibility.rs` — which sound-mode controls apply to the active ambient/noise canceling mode (GUI and tray).
 - `src/state.rs` — `DaemonState`, serialized as JSON over D-Bus. `src/battery.rs` — battery parsing, labels and
   low-battery alerts. `src/history.rs` — battery log (`~/.local/share/soundcore-control/battery.jsonl`, 7 days),
