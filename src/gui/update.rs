@@ -37,8 +37,9 @@ pub struct Updater {
 }
 
 impl Updater {
-    /// Shows the card; returns `true` when the user asked to restart into the new version.
-    pub fn show(&self, ui: &mut egui::Ui) -> bool {
+    /// Shows the card, with the login toggle when given; returns `true` when the user asked to
+    /// restart into the new version.
+    pub fn show(&self, ui: &mut egui::Ui, start_at_login: Option<&mut bool>) -> bool {
         let mut restart = false;
         let mut install = None;
         let mut next = None;
@@ -59,6 +60,15 @@ impl Updater {
                     self.check(ui.ctx());
                 }
             });
+            if let Some(on) = start_at_login {
+                settings::row(ui, "Run in background at login", |ui| {
+                    ui.add(widgets::toggle(on))
+                });
+                ui.add(widgets::caption(
+                    "Keeps the battery in the top bar and call switching working after you log in.",
+                ));
+                ui.add_space(4.0);
+            }
             match &*status {
                 Status::Idle => {}
                 Status::Checking => {

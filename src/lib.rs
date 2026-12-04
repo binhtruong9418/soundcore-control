@@ -1,8 +1,10 @@
+pub mod autostart;
 pub mod battery;
 pub mod catalog;
 pub mod config;
 pub mod control;
 pub mod daemon;
+pub mod desktop;
 pub mod gui;
 pub mod history;
 pub mod ipc;

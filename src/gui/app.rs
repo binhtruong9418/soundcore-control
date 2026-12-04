@@ -14,7 +14,10 @@ use super::{
     update::Updater,
     widgets,
 };
-use crate::state::{Connection, DaemonState};
+use crate::{
+    state::{Connection, DaemonState},
+    window,
+};
 
 const TOAST_DURATION: Duration = Duration::from_secs(5);
 /// Longest wait for the tray service to quit before the window closes for a restart.
@@ -229,7 +232,15 @@ impl App {
     }
 
     fn update_card(&mut self, ui: &mut egui::Ui) {
-        if self.updater.show(ui) && self.restarting.is_none() {
+        let current = &self.state.automation.config;
+        let mut config = current.clone();
+        let toggle = (self.service_running && window::appimage().is_some())
+            .then_some(&mut config.start_at_login);
+        let restart = self.updater.show(ui, toggle);
+        if config != *current {
+            self.client.send(Request::SetConfig(config));
+        }
+        if restart && self.restarting.is_none() {
             self.client.send(Request::Quit);
             self.restarting = Some(Instant::now());
         }

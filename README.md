@@ -1,3 +1,5 @@
+<img src="packaging/soundcore-control.svg" alt="" width="96" align="right">
+
 # Soundcore Control
 
 Linux desktop controller for Soundcore earbuds, headphones and speakers. It shows the battery of each earbud
@@ -117,8 +119,11 @@ Download `Soundcore-Control-x86_64.AppImage` from the
 ```bash
 chmod +x Soundcore-Control-x86_64.AppImage
 ./Soundcore-Control-x86_64.AppImage                 # open the window (starts the tray service)
-./Soundcore-Control-x86_64.AppImage autostart on    # start the tray service at login
 ```
+
+The first run adds a launcher with the app's logo to your applications menu
+(`~/.local/share/applications/soundcore-control.desktop`) and starts the tray service at login. Turn that off in
+About → **Run in background at login** (or `autostart off`); the login entry follows the AppImage if you move it.
 
 To update, open About → **Check for updates** → **Update**, then **Restart**. The new version is downloaded from
 GitHub, checked against its published SHA-256 and written over the same file, so autostart keeps working.

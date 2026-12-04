@@ -23,6 +23,10 @@ Rust desktop app controlling Soundcore devices on Linux. Read README.md first.
   low-battery alerts. `src/history.rs` — battery log (`~/.local/share/soundcore-control/battery.jsonl`, 7 days),
   written by `daemon/battery_log.rs` (not in demo mode) and charted in the About tab (`gui/pages/battery.rs`).
 - `src/window.rs` — single window instance, respawning self (uses `$APPIMAGE` when packaged).
+- `src/autostart.rs` — XDG autostart entry; the daemon keeps it in line with `Config.start_at_login` (default on)
+  for the AppImage it runs from.
+- `src/desktop.rs` — AppImage launcher + icon in `~/.local/share`. Logo: `packaging/soundcore-control.svg`;
+  `assets/icon.png` (window icon) is `rsvg-convert -w 256 -h 256` of it, re-render after editing the SVG.
 - `src/update.rs` — latest GitHub release, SHA-256-verified AppImage replacement in place; `gui/update.rs` is the
   version card in About (check, update, restart). Release assets keep the fixed name
   `Soundcore-Control-x86_64.AppImage`.

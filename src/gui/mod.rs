@@ -29,13 +29,15 @@ pub fn run() -> Result<()> {
         return Ok(());
     };
     runtime.block_on(client::ensure_daemon(&session.bus));
+    crate::desktop::integrate();
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Soundcore Control")
             .with_app_id("soundcore-control")
             .with_inner_size([460.0, 780.0])
-            .with_min_inner_size([380.0, 520.0]),
+            .with_min_inner_size([380.0, 520.0])
+            .with_icon(icon()),
         ..Default::default()
     };
     let handle = runtime.handle().clone();
@@ -49,4 +51,29 @@ pub fn run() -> Result<()> {
         }),
     )
     .map_err(|error| anyhow!("{error}"))
+}
+
+/// The logo, rendered from `packaging/soundcore-control.svg`.
+fn icon() -> egui::IconData {
+    image::load_from_memory(include_bytes!("../../assets/icon.png")).map_or_else(
+        |_| egui::IconData::default(),
+        |image| {
+            let image = image.into_rgba8();
+            egui::IconData {
+                width: image.width(),
+                height: image.height(),
+                rgba: image.into_raw(),
+            }
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn decodes_the_logo() {
+        let icon = super::icon();
+        assert_eq!((icon.width, icon.height), (256, 256));
+        assert_eq!(icon.rgba.len(), 256 * 256 * 4);
+    }
 }

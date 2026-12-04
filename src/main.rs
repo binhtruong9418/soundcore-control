@@ -4,8 +4,9 @@ use anyhow::{Context, Result, bail};
 use openscq30_i18n::Translate;
 use openscq30_lib::{DeviceModel, settings::SettingId};
 use soundcore_control::{
+    autostart,
     battery::Battery,
-    catalog, control,
+    catalog, config, control,
     daemon::{self, Backend},
     gui,
     ipc::DaemonProxy,
@@ -118,32 +119,35 @@ fn run(args: Vec<String>) -> Result<()> {
     }
 }
 
+/// Saves the setting (through the tray service when it runs, so it keeps the entry up to date) and
+/// writes the entry for this executable right away.
 fn autostart(enable: bool) -> Result<()> {
-    let path = dirs::config_dir()
-        .context("no XDG config directory")?
-        .join("autostart/soundcore-control-daemon.desktop");
-    if !enable {
-        match std::fs::remove_file(&path) {
-            Ok(()) => println!("Removed {}", path.display()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(error).with_context(|| format!("could not remove {}", path.display()));
-            }
-        }
-        return Ok(());
-    }
+    let path = autostart::path().context("no XDG config directory")?;
     let exe = window::executable().context("could not locate own executable")?;
-    if std::env::var_os("APPDIR").is_some_and(|appdir| exe.starts_with(appdir)) {
+    if enable && std::env::var_os("APPDIR").is_some_and(|appdir| exe.starts_with(appdir)) {
         bail!("the AppImage file was moved or deleted; run `autostart on` from the AppImage again");
     }
-    let entry = format!(
-        "[Desktop Entry]\nType=Application\nName=Soundcore Control tray\nExec=\"{}\" daemon\n\
-         Icon=soundcore-control\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n",
-        exe.display()
-    );
-    std::fs::create_dir_all(path.parent().expect("autostart path has a parent"))?;
-    std::fs::write(&path, entry).with_context(|| format!("could not write {}", path.display()))?;
-    println!("Created {}", path.display());
+    let saved = tokio_runtime()?.block_on(async {
+        let (proxy, state) = daemon().await.ok()?;
+        let mut config = state.automation.config;
+        config.start_at_login = enable;
+        let json = serde_json::to_string(&config).ok()?;
+        proxy.set_config(&json).await.ok()
+    });
+    if saved.is_none()
+        && let Some(config_path) = config::path()
+    {
+        let mut config = config::load(&config_path);
+        config.start_at_login = enable;
+        config::save(&config_path, &config).context("could not save the setting")?;
+    }
+    autostart::apply(&path, enable, &exe)
+        .with_context(|| format!("could not update {}", path.display()))?;
+    if enable {
+        println!("Created {}", path.display());
+    } else {
+        println!("Removed {}", path.display());
+    }
     Ok(())
 }
 
