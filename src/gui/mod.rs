@@ -2,6 +2,7 @@ mod app;
 mod client;
 mod devices;
 mod header;
+pub(crate) mod hearing;
 mod images;
 mod pages;
 mod settings;

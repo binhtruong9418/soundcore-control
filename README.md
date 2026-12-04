@@ -23,6 +23,11 @@ Soundcore R50i NC, battery in the top bar:
 ## Features
 
 - **Top bar battery**: `L70 R60` next to the tray icon, `⚡` while charging, `C80` for the case, `80%` for headphones.
+- **Hearing test** (Equalizer tab): beeps in each ear at every equalizer band find the quietest level you hear.
+  Compared with normal hearing (ISO 226), bands you hear less are raised and bands you hear better are lowered, by
+  half the difference and at most 6 dB, and the result is applied as a new custom equalizer profile. Per-ear results
+  stay on this computer (`~/.local/share/soundcore-control/hearing.jsonl`), with a note when the ears differ by 15 dB
+  or more. A personalization, not a medical test. Plays through PipeWire (`pw-cat`).
 - **Meeting mode** (opt-in, Settings → Automation): while an app records from a microphone, such as a video call,
   the earbuds switch to noise canceling (or the mode you pick) and switch back afterwards. Recording the sound you are
   playing, as screen recorders do, does not count. Needs PipeWire (`pw-dump`). Tools that keep the microphone open

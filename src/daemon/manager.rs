@@ -551,6 +551,44 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn saves_a_hearing_test_profile() {
+        let mut harness = Harness::start(DeviceModel::SoundcoreA3959).await;
+        harness.wait_until(DaemonState::is_connected).await;
+        let values = vec![-60, -13, 0, 13, 25, 40, 50, 60];
+        let changes = crate::gui::hearing::audiogram::save(
+            SettingId::VolumeAdjustments,
+            values.clone(),
+            "Hearing",
+        );
+        let (reply, result) = oneshot::channel();
+        harness
+            .commands
+            .send(Command::SetSettings(changes, reply))
+            .unwrap();
+        result.await.unwrap().unwrap();
+        let saved = harness
+            .wait_until(|state| {
+                matches!(
+                    state.setting(SettingId::CustomEqualizerProfile),
+                    Some(Setting::ModifiableSelect { value: Some(_), .. })
+                )
+            })
+            .await;
+        assert!(matches!(
+            saved.setting(SettingId::CustomEqualizerProfile),
+            Some(Setting::ModifiableSelect { value: Some(name), .. }) if name == "Hearing"
+        ));
+        assert!(matches!(
+            saved.setting(SettingId::PresetEqualizerProfile),
+            Some(Setting::PresetEqualizerProfileSelect { value: None, .. })
+        ));
+        assert!(matches!(
+            saved.setting(SettingId::VolumeAdjustments),
+            Some(Setting::Equalizer { value, .. }) if *value == values
+        ));
+    }
+
+    #[tokio::test]
     async fn changing_the_model_reconnects_with_its_settings() {
         let mut harness = Harness::start(DeviceModel::SoundcoreA3959).await;
         let first = harness.wait_until(DaemonState::is_connected).await;

@@ -12,6 +12,8 @@ Rust desktop app controlling Soundcore devices on Linux. Read README.md first.
   `images.rs` (bundled photos in `assets/devices/`, user override in `~/.config/soundcore-control/devices/`).
   `widgets.rs` holds the shared components (label, caption, title, button, primary_button, segmented, input,
   dropdown, slider, toggle); use them instead of raw egui widgets so heights and styling stay consistent.
+- `src/gui/hearing/` — hearing test wizard in the Equalizer tab: `audiogram.rs` (ascending-level test, gains, save
+  changes), `tone.rs` (pulsed one-ear sine through `pw-cat`).
 - `src/control.rs` — CLI setting commands: id aliases, text → `Value`, next value for `cycle`, listing.
 - `src/config.rs` — user settings in `~/.config/soundcore-control/config.json`, owned by the daemon (`SetConfig`),
   published in `DaemonState.automation`. `daemon/meeting.rs` watches `pw-dump --monitor` for microphone recordings and

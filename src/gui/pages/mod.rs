@@ -14,6 +14,7 @@ use openscq30_lib::settings::{CategoryId, SettingId, Value};
 use super::{
     client::Request,
     devices::{self, ModelPicks},
+    hearing::Hearing,
     settings::{self, Drafts},
     theme, widgets,
 };
@@ -89,8 +90,20 @@ pub fn show(
     drafts: &mut Drafts,
     picks: &mut ModelPicks,
     history: &mut History,
+    hearing: &mut Hearing,
 ) -> Output {
     let mut changes = Vec::new();
+    if tab == Tab::Equalizer && hearing.active() {
+        theme::card(ui, |ui| {
+            ui.label(widgets::title("Hearing test"));
+            ui.add_space(4.0);
+            changes = hearing.show(ui, state);
+        });
+        return Output {
+            changes,
+            request: None,
+        };
+    }
     if tab == Tab::About
         && state.is_connected()
         && !Battery::from_state(state).is_empty()
@@ -131,6 +144,14 @@ pub fn show(
             ui.add_space(8.0);
         }
     });
+    if tab == Tab::Equalizer && state.is_connected() && Hearing::available(state) {
+        theme::card(ui, |ui| {
+            ui.label(widgets::title("Hearing test"));
+            ui.add_space(4.0);
+            hearing.offer(ui);
+        });
+        ui.add_space(8.0);
+    }
     let mut request = if tab == Tab::About {
         devices::model_override(ui, state, picks)
     } else {

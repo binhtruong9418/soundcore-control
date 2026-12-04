@@ -6,6 +6,7 @@ use super::{
     client::{Client, Request, Update},
     devices::{self, ModelPicks},
     header,
+    hearing::Hearing,
     images::Photos,
     pages::{self, Tab},
     settings::Drafts,
@@ -36,6 +37,7 @@ pub struct App {
     drafts: Drafts,
     picks: ModelPicks,
     history: pages::History,
+    hearing: Hearing,
     photos: Photos,
     toast: Option<(String, Instant)>,
 }
@@ -51,6 +53,7 @@ impl App {
             drafts: Drafts::default(),
             picks: ModelPicks::default(),
             history: pages::History::default(),
+            hearing: Hearing::default(),
             photos: Photos::default(),
             toast: None,
         }
@@ -181,6 +184,9 @@ impl App {
     }
 
     fn page(&mut self, ui: &mut egui::Ui, tab: Option<Tab>) {
+        if tab != Some(Tab::Equalizer) {
+            self.hearing.stop();
+        }
         let request = devices::unrecognized(ui, &self.state, &mut self.picks);
         self.send(request);
         let Some(tab) = tab else {
@@ -201,6 +207,7 @@ impl App {
             &mut self.drafts,
             &mut self.picks,
             &mut self.history,
+            &mut self.hearing,
         );
         if !output.changes.is_empty() {
             self.client.send(Request::Set(output.changes));

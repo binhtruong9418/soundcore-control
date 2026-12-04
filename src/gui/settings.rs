@@ -254,7 +254,7 @@ fn equalizer(
 }
 
 /// Gain curve whose points sit above the band sliders laid out by `ui.columns`.
-fn curve(ui: &mut egui::Ui, setting: &Equalizer, gains: &[i16], spacing: f32) {
+pub(crate) fn curve(ui: &mut egui::Ui, setting: &Equalizer, gains: &[i16], spacing: f32) {
     let (rect, _) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 90.0), egui::Sense::hover());
     let painter = ui.painter_at(rect);
@@ -356,7 +356,7 @@ fn hue_picker(
     result
 }
 
-fn frequency(hz: u16) -> String {
+pub(crate) fn frequency(hz: u16) -> String {
     if hz >= 1000 {
         format!("{}k", f32::from(hz) / 1000.0)
     } else {
