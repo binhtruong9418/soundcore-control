@@ -15,6 +15,18 @@ use super::{
 use crate::state::{Connection, DaemonState};
 
 const TOAST_DURATION: Duration = Duration::from_secs(5);
+/// Right-hand strip kept free for the floating scroll bar; every section shares it so widths match.
+const SCROLL_GUTTER: i8 = 10;
+
+fn gutter<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::new()
+        .inner_margin(egui::Margin {
+            right: SCROLL_GUTTER,
+            ..Default::default()
+        })
+        .show(ui, content)
+        .inner
+}
 
 pub struct App {
     client: Client,
@@ -149,29 +161,21 @@ impl App {
             .state
             .device
             .as_ref()
-            .and_then(|device| self.photos.get(ui.ctx(), device.model));
-        let request = header::show(ui, &self.state, self.service_running, photo);
-        self.send(request);
-        ui.add_space(8.0);
-        let request = devices::switcher(ui, &self.state);
-        self.send(request);
-
+            .and_then(|device| self.photos.get(ui.ctx(), device.model))
+            .cloned();
         let tabs = pages::available(&self.state);
-        let tab = (!tabs.is_empty()).then(|| {
-            let tab = self.tab_bar(ui, &tabs);
+        let tab = gutter(ui, |ui| {
+            let request = header::show(ui, &self.state, self.service_running, photo.as_ref());
+            self.send(request);
             ui.add_space(8.0);
-            tab
+            let request = devices::switcher(ui, &self.state);
+            self.send(request);
+            (!tabs.is_empty()).then(|| self.tab_bar(ui, &tabs))
         });
+        ui.add_space(8.0);
         egui::ScrollArea::vertical()
             .auto_shrink(false)
-            .show(ui, |ui| {
-                egui::Frame::new()
-                    .inner_margin(egui::Margin {
-                        right: 10,
-                        ..Default::default()
-                    })
-                    .show(ui, |ui| self.page(ui, tab));
-            });
+            .show(ui, |ui| gutter(ui, |ui| self.page(ui, tab)));
     }
 
     fn page(&mut self, ui: &mut egui::Ui, tab: Option<Tab>) {
@@ -204,7 +208,12 @@ impl eframe::App for App {
             .frame(
                 egui::Frame::new()
                     .fill(theme::BG)
-                    .inner_margin(egui::Margin::same(16)),
+                    .inner_margin(egui::Margin {
+                        left: 16,
+                        right: 16 - SCROLL_GUTTER,
+                        top: 16,
+                        bottom: 16,
+                    }),
             )
             .show(context, |ui| self.content(ui));
     }
