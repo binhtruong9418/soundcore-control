@@ -61,9 +61,7 @@ impl Updater {
                 }
             });
             if let Some(on) = start_at_login {
-                settings::row(ui, "Run in background at login", |ui| {
-                    ui.add(widgets::toggle(on))
-                });
+                settings::row(ui, "Start at login", |ui| ui.add(widgets::toggle(on)));
                 ui.add(widgets::caption(
                     "Keeps the battery in the top bar and call switching working after you log in.",
                 ));

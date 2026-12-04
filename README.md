@@ -123,7 +123,7 @@ chmod +x Soundcore-Control-x86_64.AppImage
 
 The first run adds a launcher with the app's logo to your applications menu
 (`~/.local/share/applications/soundcore-control.desktop`) and starts the tray service at login. Turn that off in
-About → **Run in background at login** (or `autostart off`); the login entry follows the AppImage if you move it.
+About → **Start at login** (or `autostart off`); the login entry follows the AppImage if you move it.
 
 To update, open About → **Check for updates** → **Update**, then **Restart**. The new version is downloaded from
 GitHub, checked against its published SHA-256 and written over the same file, so autostart keeps working.
